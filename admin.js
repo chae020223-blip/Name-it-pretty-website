@@ -14,7 +14,14 @@ if (!config || !config.supabaseUrl || !config.supabaseAnonKey) {
 
 const db = window.supabase.createClient(
   config.supabaseUrl,
-  config.supabaseAnonKey
+  config.supabaseAnonKey,
+  {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }
 );
 
 const $ = (id) => document.getElementById(id);
@@ -39,6 +46,7 @@ let allProducts = [];
 let allEvents = [];
 let selectedImageFile = null;
 let previewObjectUrl = null;
+let dashboardLoading = false;
 
 // ==========================================
 // HELPER FUNCTIONS
@@ -294,68 +302,103 @@ function getOrderDetailsHTML(order) {
 }
 
 // ==========================================
-// ADMIN AUTHORIZATION
+// ADMIN AUTHORIZATION - FIXED
 // ==========================================
 
 async function checkAdminAccess(user) {
-  const byUserId = await db
+  if (!user?.id) {
+    return {
+      allowed: false,
+      error: "No authenticated user was found."
+    };
+  }
+
+  // shop_admins uses user_id. Do not query a nonexistent email column.
+  const { data, error } = await db
     .from("shop_admins")
-    .select("*")
+    .select("user_id")
     .eq("user_id", user.id)
-    .limit(1);
+    .maybeSingle();
 
-  if (!byUserId.error && byUserId.data?.length) {
-    return true;
+  if (error) {
+    console.error("Admin verification error:", error);
+
+    return {
+      allowed: false,
+      error: "Admin verification failed: " + error.message
+    };
   }
 
-  const byEmail = await db
-    .from("shop_admins")
-    .select("*")
-    .eq("email", user.email)
-    .limit(1);
-
-  if (!byEmail.error && byEmail.data?.length) {
-    return true;
-  }
-
-  return false;
+  return {
+    allowed: !!data,
+    error: data ? null : "Your account is not registered as an admin."
+  };
 }
 
 async function openDashboard(user) {
-  const allowed = await checkAdminAccess(user);
+  if (!user?.id) {
+    $("admin-dashboard").hidden = true;
+    $("admin-login-screen").hidden = false;
 
-  if (!allowed) {
-    await db.auth.signOut();
+    showLoginMessage("No authenticated user was found.");
+    return;
+  }
+
+  try {
+    showLoginMessage("Verifying admin access...", false);
+
+    const result = await checkAdminAccess(user);
+
+    if (!result.allowed) {
+      console.error("Admin access denied:", result.error);
+
+      // Sign out only when admin authorization definitively fails.
+      await db.auth.signOut();
+
+      currentUser = null;
+
+      $("admin-dashboard").hidden = true;
+      $("admin-login-screen").hidden = false;
+
+      showLoginMessage(
+        result.error || "Admin access denied."
+      );
+
+      return;
+    }
+
+    currentUser = user;
+
+    $("admin-login-screen").hidden = true;
+    $("admin-dashboard").hidden = false;
+
+    $("admin-user-email").textContent = user.email || "";
+    $("settings-admin-email").textContent = user.email || "";
+
+    showMessage("Welcome back!");
+
+    await loadDashboardData();
+
+  } catch (error) {
+    console.error("Dashboard opening error:", error);
 
     $("admin-dashboard").hidden = true;
     $("admin-login-screen").hidden = false;
 
     showLoginMessage(
-      "This account is not authorized to access the admin dashboard."
+      "Dashboard error: " + (error.message || "Please try again.")
     );
-
-    return;
   }
-
-  currentUser = user;
-
-  $("admin-login-screen").hidden = true;
-  $("admin-dashboard").hidden = false;
-
-  $("admin-user-email").textContent = user.email || "";
-  $("settings-admin-email").textContent = user.email || "";
-
-  showMessage("Welcome back!");
-
-  await loadDashboardData();
 }
 
 // ==========================================
-// LOGIN AND LOGOUT
+// LOGIN AND LOGOUT - FIXED
 // ==========================================
 
 $("admin-login-form").addEventListener("submit", async event => {
   event.preventDefault();
+
+  if (dashboardLoading) return;
 
   const email = $("admin-email").value.trim();
   const password = $("admin-password").value;
@@ -364,28 +407,53 @@ $("admin-login-form").addEventListener("submit", async event => {
     'button[type="submit"]'
   );
 
+  dashboardLoading = true;
+
   button.disabled = true;
   button.textContent = "Logging in...";
-  showLoginMessage("", false);
+  showLoginMessage("Signing in...", false);
 
-  const { data, error } = await db.auth.signInWithPassword({
-    email,
-    password
-  });
+  try {
+    const { data, error } = await db.auth.signInWithPassword({
+      email,
+      password
+    });
 
-  button.disabled = false;
-  button.textContent = "Log In";
+    if (error) {
+      console.error("Login error:", error);
 
-  if (error) {
-    showLoginMessage(error.message);
-    return;
+      showLoginMessage(error.message);
+      return;
+    }
+
+    if (!data?.user) {
+      showLoginMessage("Login succeeded but no user was returned.");
+      return;
+    }
+
+    await openDashboard(data.user);
+
+  } catch (error) {
+    console.error("Unexpected login error:", error);
+
+    showLoginMessage(
+      "Login failed: " + (error.message || "Please try again.")
+    );
+
+  } finally {
+    dashboardLoading = false;
+
+    button.disabled = false;
+    button.textContent = "Log In";
   }
-
-  await openDashboard(data.user);
 });
 
 $("admin-logout").addEventListener("click", async () => {
-  await db.auth.signOut();
+  try {
+    await db.auth.signOut();
+  } catch (error) {
+    console.error("Logout error:", error);
+  }
 
   currentUser = null;
   allOrders = [];
@@ -401,19 +469,40 @@ $("admin-logout").addEventListener("click", async () => {
 });
 
 // ==========================================
-// AUTOMATIC SESSION CHECK
+// AUTOMATIC SESSION CHECK - FIXED
 // ==========================================
 
 async function checkExistingSession() {
-  const { data, error } = await db.auth.getSession();
+  try {
+    showLoginMessage("Checking saved session...", false);
 
-  if (error) {
-    showLoginMessage(error.message);
-    return;
-  }
+    const { data, error } = await db.auth.getSession();
 
-  if (data.session?.user) {
-    await openDashboard(data.session.user);
+    if (error) {
+      console.error("Session check error:", error);
+
+      showLoginMessage("Session error: " + error.message);
+      return;
+    }
+
+    if (data.session?.user) {
+      await openDashboard(data.session.user);
+    } else {
+      $("admin-dashboard").hidden = true;
+      $("admin-login-screen").hidden = false;
+
+      showLoginMessage("Please log in to continue.", false);
+    }
+
+  } catch (error) {
+    console.error("Session loading error:", error);
+
+    $("admin-dashboard").hidden = true;
+    $("admin-login-screen").hidden = false;
+
+    showLoginMessage(
+      "Could not restore session: " + (error.message || "Unknown error")
+    );
   }
 }
 
@@ -1351,8 +1440,13 @@ function renderOrderDeadlines() {
     daysBetween(order.requested_date) <= 2
   ).length;
 
-  $("calendar-order-count").textContent = orders.length;
-  $("calendar-urgent-count").textContent = urgentCount;
+  if ($("calendar-order-count")) {
+    $("calendar-order-count").textContent = orders.length;
+  }
+
+  if ($("calendar-urgent-count")) {
+    $("calendar-urgent-count").textContent = urgentCount;
+  }
 
   if (!orders.length) {
     container.innerHTML = "<p>No customer order deadlines in this date range.</p>";
@@ -1564,7 +1658,9 @@ function renderCalendarEvents() {
     event.status !== "Done"
   ).length;
 
-  $("calendar-event-count").textContent = upcomingCount;
+  if ($("calendar-event-count")) {
+    $("calendar-event-count").textContent = upcomingCount;
+  }
 
   if (!events.length) {
     tbody.innerHTML = `
