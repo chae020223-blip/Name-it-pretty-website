@@ -25,6 +25,7 @@
     <nav>
       <a href="#shop">Shop</a>
       <a href="#order">Place Order</a>
+      <a href="#track-order">Track Order</a>
       <a href="#admin">Admin</a>
     </nav>
   </header>
@@ -113,6 +114,45 @@
         <button class="primary-button" type="submit">Submit order</button>
 
         <p id="order-message" class="message" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <!-- TRACK MY ORDER -->
+    <section id="track-order" class="section">
+      <div class="section-heading">
+        <p class="eyebrow">ORDER UPDATES</p>
+        <h2>Track My Order</h2>
+        <p>Enter your tracking number and mobile number to check your order status.</p>
+      </div>
+
+      <form id="track-form" class="order-card">
+        <label>
+          Order tracking number
+          <input
+            id="track-order-number"
+            name="order_number"
+            required
+            placeholder="Example: NIP-1234ABCD"
+          >
+        </label>
+
+        <label>
+          Mobile number
+          <input
+            id="track-phone"
+            name="phone"
+            type="tel"
+            inputmode="tel"
+            required
+            placeholder="09XXXXXXXXX"
+          >
+        </label>
+
+        <button class="primary-button" type="submit">
+          Track My Order
+        </button>
+
+        <div id="track-result" class="message" aria-live="polite"></div>
       </form>
     </section>
 
