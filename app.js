@@ -23,16 +23,7 @@
       currency: "PHP"
     }).format(Number(n || 0));
 
-  const products = [
-    { id: "wallet", name: "Customized Wallet", price: 75 },
-    { id: "wallet_spray", name: "Wallet + Alcohol Spray", price: 120 },
-    {
-      id: "keychain_spray",
-      name: "Personalized Keychain + Alcohol Spray",
-      price: 100
-    },
-    { id: "keychain", name: "Personalized Keychain", price: 55 }
-  ];
+  let products = [];
 
   const keychainColors = [
     "Army green", "Lime green", "Fuchsia pink", "Gold",
@@ -55,6 +46,8 @@
 
   const grid = document.getElementById("product-grid");
   const itemsHost = document.getElementById("order-items");
+  const orderForm = document.getElementById("order-form");
+  const addItemButton = document.getElementById("add-item");
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -76,24 +69,88 @@
       .join(" · ");
   }
 
+  // LOAD PRODUCTS FROM SUPABASE
+  async function loadProducts() {
+    if (!client) {
+      if (grid) {
+        grid.innerHTML =
+          "<p>Our shop is temporarily unavailable. Please try again later.</p>";
+      }
+      return false;
+    }
+
+    const { data, error } = await client
+      .from("products")
+      .select("id, name, description, price, image_url, is_active")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true });
+
+    if (error) {
+      console.error("Product loading failed:", error.message);
+
+      if (grid) {
+        grid.innerHTML =
+          "<p>Unable to load products. Please refresh the page.</p>";
+      }
+
+      return false;
+    }
+
+    products = (data || []).map(product => ({
+      ...product,
+      price: Number(product.price)
+    })).filter(product =>
+      product.id &&
+      product.name &&
+      Number.isFinite(product.price)
+    );
+
+    renderProducts();
+
+    return products.length > 0;
+  }
+
   function renderProducts() {
     if (!grid) return;
+
+    if (!products.length) {
+      grid.innerHTML = "<p>No products are currently available.</p>";
+      return;
+    }
 
     grid.innerHTML = products.map(p => `
       <article class="product-card">
         <div class="product-image">
-          ${escapeHtml(p.name)}
+          ${
+            p.image_url
+              ? `<img
+                  src="${escapeHtml(p.image_url)}"
+                  alt="${escapeHtml(p.name)}"
+                  loading="lazy"
+                  style="width:100%;height:100%;object-fit:cover;border-radius:inherit;"
+                >`
+              : `<span>${escapeHtml(p.name)}</span>`
+          }
         </div>
 
         <div class="product-info">
           <h3>${escapeHtml(p.name)}</h3>
+
+          ${
+            p.description
+              ? `<p>${escapeHtml(p.description)}</p>`
+              : ""
+          }
+
           <div class="price">${money(p.price)}</div>
 
           <div class="stock-list">
             ${escapeHtml(
               p.id.includes("wallet")
                 ? stockText("wallet")
-                : stockText("keychain")
+                : p.id.includes("keychain")
+                  ? stockText("keychain")
+                  : "Please contact us for availability."
             )}
 
             ${p.id.includes("spray")
@@ -104,8 +161,6 @@
       </article>
     `).join("");
   }
-
-  renderProducts();
 
   let rowId = 0;
 
@@ -143,7 +198,7 @@
       wallet: {}
     };
 
-    data.forEach(item => {
+    (data || []).forEach(item => {
       if (stock[item.item_type]) {
         stock[item.item_type][item.color] = item.quantity;
       }
@@ -195,6 +250,8 @@
   }
 
   function addItem() {
+    if (!itemsHost || !products.length) return;
+
     const id = ++rowId;
     const div = document.createElement("div");
 
@@ -214,7 +271,7 @@
         <select class="product-select" required>
           <option value="">Choose product</option>
           ${products.map(p => `
-            <option value="${p.id}">
+            <option value="${escapeHtml(p.id)}">
               ${escapeHtml(p.name)} — ${money(p.price)}
             </option>
           `).join("")}
@@ -289,6 +346,8 @@
   function calcTotal() {
     let total = 0;
 
+    if (!itemsHost) return total;
+
     itemsHost.querySelectorAll(".order-item").forEach(div => {
       const product = products.find(
         p => p.id === div.querySelector(".product-select").value
@@ -306,25 +365,17 @@
         "Subtotal: " + money(subtotal);
     });
 
-    document.getElementById("order-total").textContent = money(total);
+    const totalElement = document.getElementById("order-total");
+
+    if (totalElement) {
+      totalElement.textContent = money(total);
+    }
 
     return total;
   }
 
-  document.getElementById("add-item").onclick = addItem;
-
-  addItem();
-  loadInventory();
-
-  function makeOrderNumber() {
-    const bytes = new Uint8Array(4);
-    crypto.getRandomValues(bytes);
-
-    return "NIP-" +
-      Array.from(bytes)
-        .map(b => b.toString(16).padStart(2, "0"))
-        .join("")
-        .toUpperCase();
+  if (addItemButton) {
+    addItemButton.onclick = addItem;
   }
 
   function makeWhatsAppUrl(order, orderNumber) {
@@ -357,6 +408,8 @@
 
   function showWhatsAppLink(message, url) {
     const container = document.getElementById("order-message");
+    if (!container) return;
+
     container.textContent = message + " ";
 
     const link = document.createElement("a");
@@ -369,176 +422,170 @@
   }
 
   // CUSTOMER ORDER SUBMISSION
-  document.getElementById("order-form").addEventListener("submit", async e => {
-    e.preventDefault();
+  if (orderForm) {
+    orderForm.addEventListener("submit", async e => {
+      e.preventDefault();
 
-    const formElement = e.currentTarget;
-    const msg = document.getElementById("order-message");
-    const submitButton = formElement.querySelector('[type="submit"]');
-    const form = new FormData(formElement);
+      const formElement = e.currentTarget;
+      const msg = document.getElementById("order-message");
+      const submitButton =
+        formElement.querySelector('[type="submit"]');
 
-    const orderItems = [];
+      if (!client || !products.length) {
+        msg.textContent =
+          "The shop is temporarily unavailable. Please try again later.";
+        return;
+      }
 
-    for (const div of itemsHost.querySelectorAll(".order-item")) {
-      const product = products.find(
-        p => p.id === div.querySelector(".product-select").value
+      const form = new FormData(formElement);
+      const orderItems = [];
+
+      for (const div of itemsHost.querySelectorAll(".order-item")) {
+        const product = products.find(
+          p => p.id === div.querySelector(".product-select").value
+        );
+
+        if (!product) {
+          msg.textContent =
+            "Please choose a product for each order item.";
+          return;
+        }
+
+        const qty = Number(div.querySelector(".qty").value);
+        const charms = Number(div.querySelector(".charms").value || 0);
+
+        if (
+          !Number.isInteger(qty) ||
+          qty < 1 ||
+          qty > 99 ||
+          !Number.isInteger(charms) ||
+          charms < 0
+        ) {
+          msg.textContent = "Please enter valid quantities.";
+          return;
+        }
+
+        const walletColor =
+          div.querySelector(".wallet-color").value;
+
+        const keychainColor =
+          div.querySelector(".keychain-color").value;
+
+        const sprayColor =
+          div.querySelector(".spray-color").value;
+
+        if (product.id.includes("wallet") && !walletColor) {
+          msg.textContent = "Please choose a wallet color.";
+          return;
+        }
+
+        if (product.id.includes("keychain") && !keychainColor) {
+          msg.textContent = "Please choose a keychain color.";
+          return;
+        }
+
+        if (product.id.includes("spray") && !sprayColor) {
+          msg.textContent = "Please choose an alcohol spray color.";
+          return;
+        }
+
+        orderItems.push({
+          product_id: product.id,
+          product_name: product.name,
+          unit_price: product.price,
+          quantity: qty,
+          wallet_color: walletColor,
+          keychain_color: keychainColor,
+          spray_color: sprayColor,
+          charms
+        });
+      }
+
+      if (!orderItems.length) {
+        msg.textContent = "Please add at least one product.";
+        return;
+      }
+
+      const total = orderItems.reduce(
+        (sum, item) =>
+          sum + item.unit_price * item.quantity + item.charms * 15,
+        0
       );
 
-      if (!product) {
-        msg.textContent = "Please choose a product for each order item.";
-        return;
-      }
+      const order = {
+        customer_name: form.get("customer_name"),
+        phone: form.get("phone"),
+        address: form.get("address"),
+        payment_method: form.get("payment_method"),
+        reference: form.get("reference"),
+        notes: form.get("notes"),
+        items: orderItems,
+        total
+      };
 
-      const qty = Number(div.querySelector(".qty").value);
-      const charms = Number(div.querySelector(".charms").value || 0);
+      const whatsappTab = window.open("about:blank", "_blank");
 
-      if (
-        !Number.isInteger(qty) ||
-        qty < 1 ||
-        qty > 99 ||
-        !Number.isInteger(charms) ||
-        charms < 0
-      ) {
-        msg.textContent = "Please enter valid quantities.";
-        return;
-      }
+      submitButton.disabled = true;
+      msg.textContent = "Submitting your order...";
 
-      const walletColor =
-        div.querySelector(".wallet-color").value;
+      try {
+        const { data, error } = await client.rpc("submit_shop_order", {
+          p_order: order
+        });
 
-      const keychainColor =
-        div.querySelector(".keychain-color").value;
+        if (error) {
+          if (whatsappTab) whatsappTab.close();
 
-      const sprayColor =
-        div.querySelector(".spray-color").value;
+          msg.textContent =
+            "Could not submit order: " + error.message;
 
-      if (product.id.includes("wallet") && !walletColor) {
-        msg.textContent = "Please choose a wallet color.";
-        return;
-      }
+          return;
+        }
 
-      if (product.id.includes("keychain") && !keychainColor) {
-        msg.textContent = "Please choose a keychain color.";
-        return;
-      }
+        const savedOrder = data?.[0];
 
-      if (product.id.includes("spray") && !sprayColor) {
-        msg.textContent = "Please choose an alcohol spray color.";
-        return;
-      }
+        if (!savedOrder) {
+          if (whatsappTab) whatsappTab.close();
 
-      orderItems.push({
-        product_id: product.id,
-        product_name: product.name,
-        unit_price: product.price,
-        quantity: qty,
-        wallet_color: walletColor,
-        keychain_color: keychainColor,
-        spray_color: sprayColor,
-        charms
-      });
-    }
+          msg.textContent =
+            "Order was not confirmed. Please try again.";
 
-    if (!orderItems.length) {
-      msg.textContent = "Please add at least one product.";
-      return;
-    }
+          return;
+        }
 
-    const total = orderItems.reduce(
-      (sum, item) =>
-        sum + item.unit_price * item.quantity + item.charms * 15,
-      0
-    );
+        const orderNumber = savedOrder.order_number;
 
-    const order = {
-      customer_name: form.get("customer_name"),
-      phone: form.get("phone"),
-      address: form.get("address"),
-      payment_method: form.get("payment_method"),
-      reference: form.get("reference"),
-      notes: form.get("notes"),
-      items: orderItems,
-      total
-    };
+        order.total = Number(savedOrder.total);
 
-    const whatsappTab = window.open("about:blank", "_blank");
-
-    submitButton.disabled = true;
-    msg.textContent = "Submitting your order...";
-
-    try {
-      if (!client) {
-        const demoOrderNumber = makeOrderNumber();
-        const demoUrl = makeWhatsAppUrl(order, demoOrderNumber);
+        const whatsappUrl = makeWhatsAppUrl(order, orderNumber);
 
         if (whatsappTab) {
-          whatsappTab.location.href = demoUrl;
+          whatsappTab.location.href = whatsappUrl;
         }
 
         showWhatsAppLink(
-          "Demo mode: your order was not saved to the database.",
-          demoUrl
+          `Your order has been saved! Your tracking number is ${orderNumber}. Please save it. WhatsApp is ready for you to send your order details.`,
+          whatsappUrl
         );
 
-        return;
-      }
+        formElement.reset();
+        itemsHost.innerHTML = "";
 
-      const { data, error } = await client.rpc("submit_shop_order", {
-        p_order: order
-      });
+        addItem();
+        calcTotal();
 
-      if (error) {
+        await loadInventory();
+
+      } catch (error) {
         if (whatsappTab) whatsappTab.close();
 
-        msg.textContent =
-          "Could not submit order: " + error.message;
+        msg.textContent = "Something went wrong: " + error.message;
 
-        return;
+      } finally {
+        submitButton.disabled = false;
       }
-
-      const savedOrder = data?.[0];
-
-      if (!savedOrder) {
-        if (whatsappTab) whatsappTab.close();
-
-        msg.textContent =
-          "Order was not confirmed. Please try again.";
-
-        return;
-      }
-
-      const orderNumber = savedOrder.order_number;
-
-      order.total = Number(savedOrder.total);
-
-      const whatsappUrl = makeWhatsAppUrl(order, orderNumber);
-
-      if (whatsappTab) {
-        whatsappTab.location.href = whatsappUrl;
-      }
-
-      showWhatsAppLink(
-        `Your order has been saved! Your tracking number is ${orderNumber}. Please save it. WhatsApp is ready for you to send your order details.`,
-        whatsappUrl
-      );
-
-      formElement.reset();
-      itemsHost.innerHTML = "";
-
-      addItem();
-      calcTotal();
-
-      await loadInventory();
-
-    } catch (error) {
-      if (whatsappTab) whatsappTab.close();
-
-      msg.textContent = "Something went wrong: " + error.message;
-
-    } finally {
-      submitButton.disabled = false;
-    }
-  });
+    });
+  }
 
   // CUSTOMER ORDER TRACKING
   const trackForm = document.getElementById("track-form");
@@ -615,4 +662,23 @@
       `;
     });
   }
+
+  // START THE SHOP AFTER PRODUCTS LOAD
+  async function initializeShop() {
+    const loaded = await loadProducts();
+
+    if (loaded) {
+      addItem();
+      await loadInventory();
+    } else {
+      if (addItemButton) addItemButton.disabled = true;
+
+      const submitButton =
+        orderForm?.querySelector('[type="submit"]');
+
+      if (submitButton) submitButton.disabled = true;
+    }
+  }
+
+  initializeShop();
 })();
