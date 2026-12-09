@@ -15,7 +15,7 @@
       )
     : null;
 
-  const WHATSAPP_NUMBER = "639498120250";
+  const MESSENGER_URL = "https://m.me/61558018656090";
 
   const money = n =>
     new Intl.NumberFormat("en-PH", {
@@ -264,7 +264,6 @@
     if (!itemsHost || !products.length) return;
 
     const div = document.createElement("div");
-
     div.className = "order-item";
 
     div.innerHTML = `
@@ -326,7 +325,6 @@
     `;
 
     itemsHost.appendChild(div);
-
     renumberItems();
 
     div.querySelector(".remove-item").onclick = () => {
@@ -390,7 +388,8 @@
     addItemButton.onclick = addItem;
   }
 
-  function makeWhatsAppUrl(order, orderNumber) {
+  // PREPARE FACEBOOK MESSENGER ORDER MESSAGE
+  function makeOrderMessage(order, orderNumber) {
     const lines = order.items.map(item =>
       `${item.product_name} x${item.quantity} — ${
         money(item.unit_price * item.quantity + item.charms * 15)
@@ -401,36 +400,89 @@
       `${item.charms ? "; Charms: " + item.charms : ""}`
     ).join("\n");
 
-    const whatsappText =
-      `Hello Name it Pretty! I'd like to place an order.\n\n` +
+    return (
+      `Hello Name it Pretty! I'd like to confirm my order.\n\n` +
       `Order Number: ${orderNumber}\n` +
       `Name: ${order.customer_name}\n` +
       `Mobile: ${order.phone}\n` +
       `Address: ${order.address || "Not provided"}\n\n` +
-      `${lines}\n\n` +
+      `ORDER DETAILS:\n${lines}\n\n` +
       `Total: ${money(order.total)}\n` +
       `Payment: ${order.payment_method}\n` +
       `Reference: ${order.reference || "N/A"}\n` +
-      `Notes: ${order.notes || "None"}`;
-
-    return `https://wa.me/${WHATSAPP_NUMBER}?text=${
-      encodeURIComponent(whatsappText)
-    }`;
+      `Notes: ${order.notes || "None"}`
+    );
   }
 
-  function showWhatsAppLink(message, url) {
+  // DISPLAY COPY AND MESSENGER OPTIONS
+  function showMessengerOptions(message, orderNumber) {
     const container = document.getElementById("order-message");
     if (!container) return;
 
-    container.textContent = message + " ";
+    container.innerHTML = "";
 
-    const link = document.createElement("a");
-    link.href = url;
-    link.target = "_blank";
-    link.rel = "noopener";
-    link.textContent = "Open WhatsApp to send your order";
+    const success = document.createElement("p");
+    success.textContent =
+      `Your order has been saved successfully! Your tracking number is ${orderNumber}. Please save it.`;
 
-    container.appendChild(link);
+    const instruction = document.createElement("p");
+    instruction.textContent =
+      "Copy your order details, then paste them into our Facebook Messenger chat.";
+
+    const copyButton = document.createElement("button");
+    copyButton.type = "button";
+    copyButton.className = "primary-button";
+    copyButton.textContent = "Copy Order Details";
+
+    copyButton.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(message);
+        copyButton.textContent = "Copied! ✓";
+      } catch (error) {
+        const textarea = document.createElement("textarea");
+        textarea.value = message;
+        textarea.style.position = "fixed";
+        textarea.style.opacity = "0";
+        document.body.appendChild(textarea);
+        textarea.select();
+
+        try {
+          document.execCommand("copy");
+          copyButton.textContent = "Copied! ✓";
+        } catch (copyError) {
+          copyButton.textContent = "Please copy manually";
+          instruction.textContent =
+            "Please select and copy the order details below.";
+        }
+
+        textarea.remove();
+      }
+    };
+
+    const messengerLink = document.createElement("a");
+    messengerLink.href = MESSENGER_URL;
+    messengerLink.target = "_blank";
+    messengerLink.rel = "noopener";
+    messengerLink.className = "primary-button";
+    messengerLink.textContent = "Open Facebook Messenger";
+
+    const messageBox = document.createElement("textarea");
+    messageBox.readOnly = true;
+    messageBox.value = message;
+    messageBox.rows = 10;
+    messageBox.style.width = "100%";
+    messageBox.style.marginTop = "12px";
+    messageBox.style.padding = "10px";
+    messageBox.style.borderRadius = "10px";
+
+    container.append(
+      success,
+      instruction,
+      copyButton,
+      document.createElement("br"),
+      messengerLink,
+      messageBox
+    );
   }
 
   // CUSTOMER ORDER SUBMISSION
@@ -535,7 +587,8 @@
         total
       };
 
-      const whatsappTab = window.open("about:blank", "_blank");
+      // Open Messenger in a new tab after the order is saved.
+      const messengerTab = window.open("about:blank", "_blank");
 
       submitButton.disabled = true;
       msg.textContent = "Submitting your order...";
@@ -546,7 +599,7 @@
         });
 
         if (error) {
-          if (whatsappTab) whatsappTab.close();
+          if (messengerTab) messengerTab.close();
 
           msg.textContent =
             "Could not submit order: " + error.message;
@@ -557,7 +610,7 @@
         const savedOrder = data?.[0];
 
         if (!savedOrder) {
-          if (whatsappTab) whatsappTab.close();
+          if (messengerTab) messengerTab.close();
 
           msg.textContent =
             "Order was not confirmed. Please try again.";
@@ -566,19 +619,16 @@
         }
 
         const orderNumber = savedOrder.order_number;
-
         order.total = Number(savedOrder.total);
 
-        const whatsappUrl = makeWhatsAppUrl(order, orderNumber);
+        const orderMessage =
+          makeOrderMessage(order, orderNumber);
 
-        if (whatsappTab) {
-          whatsappTab.location.href = whatsappUrl;
+        showMessengerOptions(orderMessage, orderNumber);
+
+        if (messengerTab) {
+          messengerTab.location.href = MESSENGER_URL;
         }
-
-        showWhatsAppLink(
-          `Your order has been saved! Your tracking number is ${orderNumber}. Please save it. WhatsApp is ready for you to send your order details.`,
-          whatsappUrl
-        );
 
         formElement.reset();
         itemsHost.innerHTML = "";
@@ -589,7 +639,7 @@
         await loadInventory();
 
       } catch (error) {
-        if (whatsappTab) whatsappTab.close();
+        if (messengerTab) messengerTab.close();
 
         msg.textContent = "Something went wrong: " + error.message;
 
