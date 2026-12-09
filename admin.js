@@ -1,7 +1,9 @@
 
-// ==========================================
-// NAME IT PRETTY - ADMIN DASHBOARD
-// ==========================================
+ // ==========================================
+ // NAME IT PRETTY - ADMIN DASHBOARD
+ // Orders, Inventory, Products, Reports,
+ // Calendar, Events, Order Deadlines
+ // ==========================================
 
 const config = window.NAME_IT_PRETTY_CONFIG;
 
@@ -25,6 +27,8 @@ const STATUSES = [
   "Cancelled"
 ];
 
+const EVENT_STATUSES = ["Upcoming", "Preparing", "Done"];
+
 const PRODUCT_BUCKET = "product-images";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
@@ -32,6 +36,7 @@ let currentUser = null;
 let allOrders = [];
 let allInventory = [];
 let allProducts = [];
+let allEvents = [];
 let selectedImageFile = null;
 let previewObjectUrl = null;
 
@@ -69,6 +74,79 @@ function formatDate(value) {
   });
 }
 
+// Format date-only values without timezone shifting.
+function formatDateOnly(value) {
+  if (!value) return "Not specified";
+
+  const parts = String(value).split("-");
+
+  if (parts.length !== 3) return escapeHTML(value);
+
+  const date = new Date(
+    Number(parts[0]),
+    Number(parts[1]) - 1,
+    Number(parts[2])
+  );
+
+  if (Number.isNaN(date.getTime())) return escapeHTML(value);
+
+  return date.toLocaleDateString("en-PH", {
+    dateStyle: "medium"
+  });
+}
+
+function todayString() {
+  const now = new Date();
+
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0")
+  ].join("-");
+}
+
+function daysBetween(dateString) {
+  if (!dateString) return null;
+
+  const today = todayString();
+
+  const start = new Date(today + "T00:00:00");
+  const end = new Date(dateString + "T00:00:00");
+
+  return Math.round((end - start) / 86400000);
+}
+
+function deadlineLabel(dateString) {
+  if (!dateString) return "No requested date";
+
+  const days = daysBetween(dateString);
+
+  if (days < 0) {
+    return `${Math.abs(days)} day(s) overdue`;
+  }
+
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+
+  return `${days} days left`;
+}
+
+function deadlineClass(dateString) {
+  const days = daysBetween(dateString);
+
+  if (days === null) return "deadline-normal";
+  if (days < 0) return "deadline-overdue";
+  if (days <= 2) return "deadline-urgent";
+  if (days <= 7) return "deadline-soon";
+
+  return "deadline-normal";
+}
+
+function isActiveOrder(order) {
+  return order.status !== "Cancelled" &&
+         order.status !== "Completed";
+}
+
 function showMessage(message, isError = false) {
   const element = $("admin-message");
 
@@ -96,6 +174,15 @@ function showProductMessage(message, isError = false) {
   element.style.color = isError ? "#c0395b" : "#47865c";
 }
 
+function showCalendarMessage(message, isError = false) {
+  const element = $("calendar-event-message");
+
+  if (!element) return;
+
+  element.textContent = message;
+  element.style.color = isError ? "#c0395b" : "#47865c";
+}
+
 function getOrderNumber(order) {
   return order.order_number || order.id || "—";
 }
@@ -104,27 +191,106 @@ function getCustomerName(order) {
   return order.customer_name || order.name || "Customer";
 }
 
-function getOrderItems(order) {
+function parseOrderItems(order) {
   let items = order.items;
 
   if (typeof items === "string") {
     try {
       items = JSON.parse(items);
     } catch {
-      return items;
+      return [];
     }
   }
 
-  if (!Array.isArray(items)) return "—";
+  return Array.isArray(items) ? items : [];
+}
 
-  return items.map((item) => {
-    const name = item.name || item.product || item.product_name || "Item";
-    const quantity = item.quantity || 1;
-    const color = item.color ? ` (${item.color})` : "";
-    const charms = item.charms ? ` + ${item.charms} charm(s)` : "";
+function getOrderItems(order) {
+  const items = parseOrderItems(order);
 
-    return `${name}${color}${charms} × ${quantity}`;
-  }).join(", ");
+  if (!items.length) return "—";
+
+  return items.map(item => {
+    const name =
+      item.product_name ||
+      item.name ||
+      item.product ||
+      "Item";
+
+    const quantity = Number(item.quantity || 1);
+
+    const colors = [
+      item.wallet_color && `Wallet: ${item.wallet_color}`,
+      item.keychain_color && `Keychain: ${item.keychain_color}`,
+      item.spray_color && `Spray: ${item.spray_color}`,
+      item.color && `Color: ${item.color}`,
+      item.variant_name && `Variant: ${item.variant_name}`
+    ].filter(Boolean).join(", ");
+
+    const charms = item.charms
+      ? ` + ${item.charms} charm(s)`
+      : "";
+
+    const names = Array.isArray(item.personalization_names)
+      ? item.personalization_names
+      : [];
+
+    const personalization = names.length
+      ? ` | Names: ${names.join(", ")}`
+      : "";
+
+    return `${name}${colors ? ` (${colors})` : ""}${charms} × ${quantity}${personalization}`;
+  }).join(" | ");
+}
+
+function getOrderDetailsHTML(order) {
+  const items = parseOrderItems(order);
+
+  const itemHTML = items.map(item => {
+    const names = Array.isArray(item.personalization_names)
+      ? item.personalization_names
+      : [];
+
+    return `
+      <div style="padding:10px 0;border-bottom:1px solid #eee">
+        <strong>${escapeHTML(item.product_name || item.name || item.product || "Item")}</strong>
+        <p>Quantity: ${Number(item.quantity || 1)}</p>
+        ${item.wallet_color ? `<p>Wallet Color: ${escapeHTML(item.wallet_color)}</p>` : ""}
+        ${item.keychain_color ? `<p>Keychain Color: ${escapeHTML(item.keychain_color)}</p>` : ""}
+        ${item.spray_color ? `<p>Spray Color: ${escapeHTML(item.spray_color)}</p>` : ""}
+        ${item.variant_name ? `<p>Variant: ${escapeHTML(item.variant_name)}</p>` : ""}
+        ${item.charms ? `<p>Slide Charms: ${Number(item.charms)}</p>` : ""}
+        ${
+          names.length
+            ? `<p><strong>Personalization Names:</strong></p>
+               <ol>${names.map(name => `<li>${escapeHTML(name)}</li>`).join("")}</ol>`
+            : ""
+        }
+      </div>
+    `;
+  }).join("");
+
+  return `
+    <div class="admin-content-card">
+      <h3>Order ${escapeHTML(getOrderNumber(order))}</h3>
+
+      <p><strong>Customer:</strong> ${escapeHTML(getCustomerName(order))}</p>
+      <p><strong>Mobile:</strong> ${escapeHTML(order.phone || "—")}</p>
+      <p><strong>Order Date:</strong> ${escapeHTML(formatDate(order.created_at))}</p>
+      <p><strong>Requested Date:</strong> ${escapeHTML(formatDateOnly(order.requested_date))}</p>
+      <p><strong>Deadline:</strong> ${escapeHTML(deadlineLabel(order.requested_date))}</p>
+      <p><strong>Address:</strong> ${escapeHTML(order.address || "—")}</p>
+      <p><strong>Payment:</strong> ${escapeHTML(order.payment_method || "—")}</p>
+      <p><strong>Reference:</strong> ${escapeHTML(order.reference || "—")}</p>
+      <p><strong>Notes:</strong> ${escapeHTML(order.notes || "—")}</p>
+
+      <h4>Items &amp; Personalization</h4>
+      ${itemHTML || "<p>No item details available.</p>"}
+
+      <p><strong>Total:</strong> ${money(order.total)}</p>
+      <p><strong>Status:</strong> ${escapeHTML(order.status || "Pending")}</p>
+    </div>
+  `;
 }
 
 // ==========================================
@@ -142,7 +308,6 @@ async function checkAdminAccess(user) {
     return true;
   }
 
-  // Compatibility fallback for email-based admin setups.
   const byEmail = await db
     .from("shop_admins")
     .select("*")
@@ -189,7 +354,7 @@ async function openDashboard(user) {
 // LOGIN AND LOGOUT
 // ==========================================
 
-$("admin-login-form").addEventListener("submit", async (event) => {
+$("admin-login-form").addEventListener("submit", async event => {
   event.preventDefault();
 
   const email = $("admin-email").value.trim();
@@ -226,6 +391,7 @@ $("admin-logout").addEventListener("click", async () => {
   allOrders = [];
   allInventory = [];
   allProducts = [];
+  allEvents = [];
 
   $("admin-dashboard").hidden = true;
   $("admin-login-screen").hidden = false;
@@ -261,11 +427,14 @@ async function loadDashboardData() {
   await Promise.all([
     loadOrders(),
     loadInventory(),
-    loadProducts()
+    loadProducts(),
+    loadCalendarEvents()
   ]);
 
   updateOverview();
   updateReports();
+  renderOrderDeadlines();
+  renderCalendarEvents();
 
   showMessage("Dashboard updated successfully.");
 }
@@ -285,6 +454,7 @@ async function loadOrders() {
 
   renderOrders();
   renderRecentOrders();
+  renderOrderDeadlines();
 }
 
 async function loadInventory() {
@@ -350,6 +520,7 @@ function renderRecentOrders() {
             <th>Order No.</th>
             <th>Customer</th>
             <th>Date</th>
+            <th>Needed By</th>
             <th>Total</th>
             <th>Status</th>
           </tr>
@@ -360,8 +531,66 @@ function renderRecentOrders() {
               <td>${escapeHTML(getOrderNumber(order))}</td>
               <td>${escapeHTML(getCustomerName(order))}</td>
               <td>${escapeHTML(formatDate(order.created_at))}</td>
+              <td>
+                <span class="${deadlineClass(order.requested_date)}">
+                  ${escapeHTML(formatDateOnly(order.requested_date))}
+                  <br>${escapeHTML(deadlineLabel(order.requested_date))}
+                </span>
+              </td>
               <td>${money(order.total)}</td>
               <td>${escapeHTML(order.status || "Pending")}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  renderOverviewDeadlines();
+}
+
+function renderOverviewDeadlines() {
+  const container = $("overview-order-deadlines");
+
+  if (!container) return;
+
+  const upcoming = allOrders
+    .filter(order =>
+      isActiveOrder(order) &&
+      order.requested_date
+    )
+    .sort((a, b) =>
+      String(a.requested_date).localeCompare(String(b.requested_date))
+    )
+    .slice(0, 8);
+
+  if (!upcoming.length) {
+    container.innerHTML = "<p>No upcoming customer deadlines.</p>";
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="admin-table-wrapper">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Order</th>
+            <th>Customer</th>
+            <th>Needed By</th>
+            <th>Countdown</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${upcoming.map(order => `
+            <tr>
+              <td>${escapeHTML(getOrderNumber(order))}</td>
+              <td>${escapeHTML(getCustomerName(order))}</td>
+              <td>${escapeHTML(formatDateOnly(order.requested_date))}</td>
+              <td>
+                <span class="${deadlineClass(order.requested_date)}">
+                  ${escapeHTML(deadlineLabel(order.requested_date))}
+                </span>
+              </td>
             </tr>
           `).join("")}
         </tbody>
@@ -395,21 +624,39 @@ function renderOrders() {
 
   if (!filtered.length) {
     tbody.innerHTML = `
-      <tr><td colspan="5">No matching orders found.</td></tr>
+      <tr><td colspan="6">No matching orders found.</td></tr>
     `;
     return;
   }
 
   tbody.innerHTML = filtered.map(order => `
     <tr>
-      <td>${escapeHTML(getOrderNumber(order))}</td>
+      <td>
+        <button
+          type="button"
+          class="outline-button view-order-button"
+          data-order-id="${escapeHTML(order.id)}"
+        >
+          ${escapeHTML(getOrderNumber(order))}
+        </button>
+      </td>
+
       <td>
         <strong>${escapeHTML(getCustomerName(order))}</strong>
-        <br>
-        <small>${escapeHTML(order.phone || "")}</small>
+        <br><small>${escapeHTML(order.phone || "")}</small>
       </td>
+
       <td>${escapeHTML(formatDate(order.created_at))}</td>
+
+      <td>
+        <span class="${deadlineClass(order.requested_date)}">
+          ${escapeHTML(formatDateOnly(order.requested_date))}
+          <br>${escapeHTML(deadlineLabel(order.requested_date))}
+        </span>
+      </td>
+
       <td>${money(order.total)}</td>
+
       <td>
         <select
           class="order-status-select"
@@ -425,22 +672,35 @@ function renderOrders() {
         </select>
       </td>
     </tr>
-    <tr class="order-details-row">
-      <td colspan="5">
-        <strong>Items:</strong>
-        ${escapeHTML(getOrderItems(order))}
-        ${order.address ? `<br><strong>Address:</strong> ${escapeHTML(order.address)}` : ""}
-        ${order.payment_method ? `<br><strong>Payment:</strong> ${escapeHTML(order.payment_method)}` : ""}
-        ${order.notes ? `<br><strong>Notes:</strong> ${escapeHTML(order.notes)}` : ""}
-      </td>
-    </tr>
   `).join("");
 }
 
 $("order-search").addEventListener("input", renderOrders);
 $("order-status-filter").addEventListener("change", renderOrders);
 
-$("orders-table-body").addEventListener("change", async (event) => {
+$("orders-table-body").addEventListener("click", event => {
+  const button = event.target.closest(".view-order-button");
+
+  if (!button) return;
+
+  const order = allOrders.find(
+    item => String(item.id) === String(button.dataset.orderId)
+  );
+
+  if (!order) return;
+
+  const details = $("order-details");
+
+  if (details) {
+    details.innerHTML = getOrderDetailsHTML(order);
+    details.scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
+  }
+});
+
+$("orders-table-body").addEventListener("change", async event => {
   const select = event.target.closest(".order-status-select");
 
   if (!select) return;
@@ -535,7 +795,7 @@ function renderInventory() {
   `).join("");
 }
 
-$("inventory-table-body").addEventListener("click", async (event) => {
+$("inventory-table-body").addEventListener("click", async event => {
   const button = event.target.closest(".inventory-save-button");
 
   if (!button) return;
@@ -550,10 +810,7 @@ $("inventory-table-body").addEventListener("click", async (event) => {
 
   const newQuantity = Number(input.value);
 
-  if (
-    !Number.isInteger(newQuantity) ||
-    newQuantity < 0
-  ) {
+  if (!Number.isInteger(newQuantity) || newQuantity < 0) {
     showMessage("Please enter a valid whole number of zero or higher.", true);
     return;
   }
@@ -1016,6 +1273,7 @@ function renderMonthlyReport(orders) {
         <tbody>
           ${rows.map(([key, values]) => {
             const [year, month] = key.split("-");
+
             const label = new Date(
               Number(year),
               Number(month) - 1
@@ -1037,6 +1295,393 @@ function renderMonthlyReport(orders) {
     </div>
   `;
 }
+
+// ==========================================
+// CALENDAR & EVENT PLANNER
+// ==========================================
+
+async function loadCalendarEvents() {
+  const { data, error } = await db
+    .from("shop_calendar_events")
+    .select("*")
+    .order("event_date", { ascending: true });
+
+  if (error) {
+    showCalendarMessage(
+      "Unable to load calendar events: " + error.message,
+      true
+    );
+
+    allEvents = [];
+    renderCalendarEvents();
+
+    return;
+  }
+
+  allEvents = data || [];
+
+  renderCalendarEvents();
+  renderOrderDeadlines();
+}
+
+function renderOrderDeadlines() {
+  const container = $("calendar-order-deadlines");
+
+  if (!container) return;
+
+  const start = $("calendar-order-start")?.value || todayString();
+  const end = $("calendar-order-end")?.value || "";
+
+  const orders = allOrders
+    .filter(order => {
+      if (!isActiveOrder(order) || !order.requested_date) {
+        return false;
+      }
+
+      if (order.requested_date < start) return false;
+      if (end && order.requested_date > end) return false;
+
+      return true;
+    })
+    .sort((a, b) =>
+      String(a.requested_date).localeCompare(String(b.requested_date))
+    );
+
+  const urgentCount = orders.filter(order =>
+    daysBetween(order.requested_date) <= 2
+  ).length;
+
+  $("calendar-order-count").textContent = orders.length;
+  $("calendar-urgent-count").textContent = urgentCount;
+
+  if (!orders.length) {
+    container.innerHTML = "<p>No customer order deadlines in this date range.</p>";
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="admin-table-wrapper">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Order No.</th>
+            <th>Customer</th>
+            <th>Items</th>
+            <th>Requested Date</th>
+            <th>Countdown</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${orders.map(order => `
+            <tr>
+              <td>${escapeHTML(getOrderNumber(order))}</td>
+              <td>
+                ${escapeHTML(getCustomerName(order))}
+                <br><small>${escapeHTML(order.phone || "")}</small>
+              </td>
+              <td>${escapeHTML(getOrderItems(order))}</td>
+              <td>${escapeHTML(formatDateOnly(order.requested_date))}</td>
+              <td>
+                <span class="${deadlineClass(order.requested_date)}">
+                  ${escapeHTML(deadlineLabel(order.requested_date))}
+                </span>
+              </td>
+              <td>${escapeHTML(order.status || "Pending")}</td>
+            </tr>
+          `).join("")}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+$("calendar-order-start")?.addEventListener("change", renderOrderDeadlines);
+$("calendar-order-end")?.addEventListener("change", renderOrderDeadlines);
+
+function resetCalendarEventForm() {
+  $("calendar-event-form").reset();
+
+  $("calendar-event-id").value = "";
+  $("calendar-event-status").value = "Upcoming";
+  $("calendar-event-save").textContent = "Save Event";
+}
+
+$("calendar-event-cancel")?.addEventListener("click", () => {
+  resetCalendarEventForm();
+  showCalendarMessage("Event form cleared.", false);
+});
+
+$("calendar-event-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const id = $("calendar-event-id").value;
+  const title = $("calendar-event-title").value.trim();
+  const eventDate = $("calendar-event-date").value;
+  const eventTime = $("calendar-event-time").value || null;
+  const preparationDate =
+    $("calendar-event-preparation-date").value || null;
+  const status = $("calendar-event-status").value;
+  const notes = $("calendar-event-notes").value.trim();
+
+  if (!title || !eventDate) {
+    showCalendarMessage("Event name and event date are required.", true);
+    return;
+  }
+
+  if (!EVENT_STATUSES.includes(status)) {
+    showCalendarMessage("Please select a valid event status.", true);
+    return;
+  }
+
+  if (
+    preparationDate &&
+    preparationDate > eventDate
+  ) {
+    showCalendarMessage(
+      "Preparation deadline cannot be after the event date.",
+      true
+    );
+    return;
+  }
+
+  const payload = {
+    title,
+    event_date: eventDate,
+    event_time: eventTime,
+    preparation_date: preparationDate,
+    notes: notes || null,
+    status,
+    updated_at: new Date().toISOString()
+  };
+
+  const button = $("calendar-event-save");
+
+  button.disabled = true;
+  button.textContent = "Saving...";
+
+  let result;
+
+  if (id) {
+    result = await db
+      .from("shop_calendar_events")
+      .update(payload)
+      .eq("id", id);
+  } else {
+    result = await db
+      .from("shop_calendar_events")
+      .insert(payload);
+  }
+
+  button.disabled = false;
+  button.textContent = id ? "Update Event" : "Save Event";
+
+  if (result.error) {
+    showCalendarMessage(
+      "Could not save event: " + result.error.message,
+      true
+    );
+    return;
+  }
+
+  showCalendarMessage(
+    id ? "Event updated successfully!" : "Event added successfully!",
+    false
+  );
+
+  resetCalendarEventForm();
+
+  await loadCalendarEvents();
+});
+
+function editCalendarEvent(id) {
+  const event = allEvents.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!event) return;
+
+  $("calendar-event-id").value = event.id;
+  $("calendar-event-title").value = event.title || "";
+  $("calendar-event-date").value = event.event_date || "";
+  $("calendar-event-time").value = event.event_time || "";
+  $("calendar-event-preparation-date").value =
+    event.preparation_date || "";
+  $("calendar-event-status").value = event.status || "Upcoming";
+  $("calendar-event-notes").value = event.notes || "";
+
+  $("calendar-event-save").textContent = "Update Event";
+
+  $("calendar-event-form").scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+async function deleteCalendarEvent(id) {
+  const event = allEvents.find(
+    item => String(item.id) === String(id)
+  );
+
+  if (!event) return;
+
+  const confirmed = confirm(
+    `Delete event "${event.title}"? This cannot be undone.`
+  );
+
+  if (!confirmed) return;
+
+  const { error } = await db
+    .from("shop_calendar_events")
+    .delete()
+    .eq("id", id);
+
+  if (error) {
+    showCalendarMessage(
+      "Could not delete event: " + error.message,
+      true
+    );
+    return;
+  }
+
+  showCalendarMessage("Event deleted.", false);
+
+  await loadCalendarEvents();
+}
+
+function renderCalendarEvents() {
+  const tbody = $("calendar-events-table");
+
+  if (!tbody) return;
+
+  const filter = $("calendar-event-filter")?.value || "All";
+
+  const events = allEvents.filter(event =>
+    filter === "All" || event.status === filter
+  );
+
+  const upcomingCount = allEvents.filter(event =>
+    event.status !== "Done"
+  ).length;
+
+  $("calendar-event-count").textContent = upcomingCount;
+
+  if (!events.length) {
+    tbody.innerHTML = `
+      <tr><td colspan="6">No events found.</td></tr>
+    `;
+    return;
+  }
+
+  tbody.innerHTML = events.map(event => `
+    <tr>
+      <td>
+        <strong>${escapeHTML(event.title)}</strong>
+        ${event.notes ? `<br><small>${escapeHTML(event.notes)}</small>` : ""}
+      </td>
+
+      <td>
+        ${escapeHTML(formatDateOnly(event.event_date))}
+        <br>
+        <span class="${deadlineClass(event.event_date)}">
+          ${escapeHTML(deadlineLabel(event.event_date))}
+        </span>
+      </td>
+
+      <td>${escapeHTML(event.event_time || "—")}</td>
+
+      <td>
+        ${escapeHTML(formatDateOnly(event.preparation_date))}
+        ${
+          event.preparation_date
+            ? `<br><span class="${deadlineClass(event.preparation_date)}">
+                ${escapeHTML(deadlineLabel(event.preparation_date))}
+              </span>`
+            : ""
+        }
+      </td>
+
+      <td>
+        <select
+          class="calendar-status-select"
+          data-event-id="${escapeHTML(event.id)}"
+        >
+          ${EVENT_STATUSES.map(status => `
+            <option
+              value="${status}"
+              ${event.status === status ? "selected" : ""}
+            >${status}</option>
+          `).join("")}
+        </select>
+      </td>
+
+      <td>
+        <button
+          type="button"
+          class="outline-button edit-calendar-event"
+          data-event-id="${escapeHTML(event.id)}"
+        >
+          Edit
+        </button>
+
+        <button
+          type="button"
+          class="outline-button delete-calendar-event"
+          data-event-id="${escapeHTML(event.id)}"
+        >
+          Delete
+        </button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+$("calendar-event-filter")?.addEventListener("change", renderCalendarEvents);
+
+$("calendar-events-table")?.addEventListener("click", async event => {
+  const editButton = event.target.closest(".edit-calendar-event");
+  const deleteButton = event.target.closest(".delete-calendar-event");
+
+  if (editButton) {
+    editCalendarEvent(editButton.dataset.eventId);
+    return;
+  }
+
+  if (deleteButton) {
+    await deleteCalendarEvent(deleteButton.dataset.eventId);
+  }
+});
+
+$("calendar-events-table")?.addEventListener("change", async event => {
+  const select = event.target.closest(".calendar-status-select");
+
+  if (!select) return;
+
+  const id = select.dataset.eventId;
+  const status = select.value;
+
+  if (!EVENT_STATUSES.includes(status)) return;
+
+  const { error } = await db
+    .from("shop_calendar_events")
+    .update({
+      status,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", id);
+
+  if (error) {
+    showCalendarMessage(
+      "Could not update event status: " + error.message,
+      true
+    );
+    return;
+  }
+
+  showCalendarMessage("Event status updated.", false);
+
+  await loadCalendarEvents();
+});
 
 // ==========================================
 // DASHBOARD NAVIGATION
@@ -1067,6 +1712,7 @@ document.querySelectorAll(".admin-nav button").forEach(button => {
       orders: "Orders",
       inventory: "Inventory",
       products: "Products",
+      calendar: "Calendar & Events",
       reports: "Reports",
       settings: "Settings"
     };
