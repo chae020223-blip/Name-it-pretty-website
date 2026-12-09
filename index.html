@@ -6,7 +6,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
   <title>Name it Pretty ♡</title>
-
   <meta name="description" content="Personalized gifts and pretty little things from Name it Pretty.">
 
   <link rel="stylesheet" href="styles.css">
@@ -26,18 +25,14 @@
       <a href="#shop">Shop</a>
       <a href="#order">Place Order</a>
       <a href="#track-order">Track Order</a>
-      <a href="#admin">Admin</a>
     </nav>
   </header>
 
   <main>
     <section class="hero" id="home">
       <p class="eyebrow">PERSONALIZED GIFTS &amp; PRETTY LITTLE THINGS</p>
-
       <h1>A little gift,<br>made just for you.</h1>
-
       <p>Choose your favorite, add a personal touch, and place your order.</p>
-
       <a class="primary-link" href="#shop">Shop our gifts</a>
     </section>
 
@@ -112,12 +107,10 @@
         </p>
 
         <button class="primary-button" type="submit">Submit order</button>
-
         <p id="order-message" class="message" aria-live="polite"></p>
       </form>
     </section>
 
-    <!-- TRACK MY ORDER -->
     <section id="track-order" class="section">
       <div class="section-heading">
         <p class="eyebrow">ORDER UPDATES</p>
@@ -128,76 +121,17 @@
       <form id="track-form" class="order-card">
         <label>
           Order tracking number
-          <input
-            id="track-order-number"
-            name="order_number"
-            required
-            placeholder="Example: NIP-1234ABCD"
-          >
+          <input id="track-order-number" name="order_number" required placeholder="Example: NIP-1234ABCD">
         </label>
 
         <label>
           Mobile number
-          <input
-            id="track-phone"
-            name="phone"
-            type="tel"
-            inputmode="tel"
-            required
-            placeholder="09XXXXXXXXX"
-          >
+          <input id="track-phone" name="phone" type="tel" inputmode="tel" required placeholder="09XXXXXXXXX">
         </label>
 
-        <button class="primary-button" type="submit">
-          Track My Order
-        </button>
-
+        <button class="primary-button" type="submit">Track My Order</button>
         <div id="track-result" class="message" aria-live="polite"></div>
       </form>
-    </section>
-
-    <section id="admin" class="section admin-section">
-      <div class="section-heading">
-        <p class="eyebrow">SHOP OWNER ACCESS</p>
-        <h2>Admin</h2>
-        <p>Sign in to manage products and view customer orders.</p>
-      </div>
-
-      <div class="order-card admin-card">
-        <form id="login-form">
-          <label>
-            Email
-            <input name="email" type="email" required placeholder="Admin email">
-          </label>
-
-          <label>
-            Password
-            <input name="password" type="password" required placeholder="Password">
-          </label>
-
-          <button class="primary-button" type="submit">Log in</button>
-        </form>
-
-        <div id="admin-panel" hidden>
-          <div class="admin-top">
-            <strong id="admin-email"></strong>
-            <button id="logout" class="outline-button" type="button">Log out</button>
-          </div>
-
-          <h3>Recent orders</h3>
-
-          <div id="admin-orders" class="admin-orders">
-            No orders loaded.
-          </div>
-
-          <p class="small-note">
-            Product and stock editing can be managed in the Supabase Table Editor.
-            Only approved admin accounts should be granted access.
-          </p>
-        </div>
-
-        <p id="admin-message" class="message" aria-live="polite"></p>
-      </div>
     </section>
   </main>
 
