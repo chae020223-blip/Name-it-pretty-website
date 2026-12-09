@@ -48,6 +48,7 @@
   const itemsHost = document.getElementById("order-items");
   const orderForm = document.getElementById("order-form");
   const addItemButton = document.getElementById("add-item");
+  const requestedDateInput = document.getElementById("requested-date");
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -57,6 +58,18 @@
       '"': "&quot;",
       "'": "&#39;"
     }[c]));
+  }
+
+  function localDateString(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    return `${year}-${month}-${day}`;
+  }
+
+  if (requestedDateInput) {
+    requestedDateInput.min = localDateString();
   }
 
   function stockText(group) {
@@ -69,7 +82,6 @@
       .join(" · ");
   }
 
-  // LOAD PRODUCTS FROM SUPABASE
   async function loadProducts() {
     if (!client) {
       if (grid) {
@@ -247,7 +259,6 @@
     });
   }
 
-  // AUTOMATIC PRODUCT NUMBERING
   function renumberItems() {
     if (!itemsHost) return;
 
@@ -258,6 +269,47 @@
         heading.textContent = `Product ${index + 1}`;
       }
     });
+  }
+
+  // Create one customization field per keychain.
+  function renderPersonalizationFields(div) {
+    const productId = div.querySelector(".product-select").value;
+    const qty = Number(div.querySelector(".qty").value || 0);
+    const host = div.querySelector(".personalization-fields");
+
+    if (!host) return;
+
+    if (!productId.includes("keychain") || qty < 1 || qty > 99) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+
+    const previousNames = [...host.querySelectorAll(".keychain-name")]
+      .map(input => input.value);
+
+    host.hidden = false;
+
+    host.innerHTML = `
+      <h4>Personalize each keychain</h4>
+      <p class="small-note">
+        Please enter the name for every keychain in this item.
+      </p>
+
+      ${Array.from({ length: qty }, (_, index) => `
+        <label>
+          Keychain ${index + 1} name
+          <input
+            class="keychain-name"
+            type="text"
+            maxlength="40"
+            required
+            placeholder="Enter name for keychain ${index + 1}"
+            value="${escapeHtml(previousNames[index] || "")}"
+          >
+        </label>
+      `).join("")}
+    `;
   }
 
   function addItem() {
@@ -321,6 +373,8 @@
         </label>
       </div>
 
+      <div class="personalization-fields" hidden></div>
+
       <p class="small-note item-subtotal">Subtotal: ₱0.00</p>
     `;
 
@@ -345,8 +399,14 @@
       div.querySelector(".spray-field").hidden =
         !value.includes("spray");
 
+      renderPersonalizationFields(div);
       calcTotal();
     };
+
+    div.querySelector(".qty").addEventListener("input", () => {
+      renderPersonalizationFields(div);
+      calcTotal();
+    });
 
     div.querySelectorAll("input, select").forEach(el => {
       el.addEventListener("change", calcTotal);
@@ -388,7 +448,6 @@
     addItemButton.onclick = addItem;
   }
 
-  // PREPARE FACEBOOK MESSENGER ORDER MESSAGE
   function makeOrderMessage(order, orderNumber) {
     const lines = order.items.map(item =>
       `${item.product_name} x${item.quantity} — ${
@@ -397,7 +456,10 @@
       `${item.wallet_color ? "; Wallet: " + item.wallet_color : ""}` +
       `${item.keychain_color ? "; Keychain: " + item.keychain_color : ""}` +
       `${item.spray_color ? "; Spray: " + item.spray_color : ""}` +
-      `${item.charms ? "; Charms: " + item.charms : ""}`
+      `${item.charms ? "; Charms: " + item.charms : ""}` +
+      `${item.personalization_names?.length
+        ? "; Names: " + item.personalization_names.join(", ")
+        : ""}`
     ).join("\n");
 
     return (
@@ -405,7 +467,8 @@
       `Order Number: ${orderNumber}\n` +
       `Name: ${order.customer_name}\n` +
       `Mobile: ${order.phone}\n` +
-      `Address: ${order.address || "Not provided"}\n\n` +
+      `Address: ${order.address || "Not provided"}\n` +
+      `Requested Date: ${order.requested_date}\n\n` +
       `ORDER DETAILS:\n${lines}\n\n` +
       `Total: ${money(order.total)}\n` +
       `Payment: ${order.payment_method}\n` +
@@ -414,7 +477,6 @@
     );
   }
 
-  // DISPLAY COPY AND MESSENGER OPTIONS
   function showMessengerOptions(message, orderNumber) {
     const container = document.getElementById("order-message");
     if (!container) return;
@@ -438,7 +500,7 @@
       try {
         await navigator.clipboard.writeText(message);
         copyButton.textContent = "Copied! ✓";
-      } catch (error) {
+      } catch {
         const textarea = document.getElementById("order-message-text");
         textarea.focus();
         textarea.select();
@@ -446,7 +508,7 @@
         try {
           document.execCommand("copy");
           copyButton.textContent = "Copied! ✓";
-        } catch (copyError) {
+        } catch {
           copyButton.textContent = "Please copy manually";
           instruction.textContent =
             "Please select and copy the order details below.";
@@ -486,7 +548,6 @@
     });
   }
 
-  // CUSTOMER ORDER SUBMISSION
   if (orderForm) {
     orderForm.addEventListener("submit", async e => {
       e.preventDefault();
@@ -504,6 +565,20 @@
 
       const form = new FormData(formElement);
       const orderItems = [];
+
+      const requestedDate = String(form.get("requested_date") || "");
+
+      if (!requestedDate) {
+        msg.textContent = "Please choose the date you need your order.";
+        requestedDateInput?.focus();
+        return;
+      }
+
+      if (requestedDate < localDateString()) {
+        msg.textContent = "Please choose today or a future date.";
+        requestedDateInput?.focus();
+        return;
+      }
 
       for (const div of itemsHost.querySelectorAll(".order-item")) {
         const product = products.find(
@@ -554,6 +629,26 @@
           return;
         }
 
+        let personalizationNames = null;
+
+        if (product.id.includes("keychain")) {
+          personalizationNames = [
+            ...div.querySelectorAll(".keychain-name")
+          ].map(input => input.value.trim());
+
+          if (personalizationNames.length !== qty) {
+            msg.textContent =
+              "Please provide a name for every keychain.";
+            return;
+          }
+
+          if (personalizationNames.some(name => !name)) {
+            msg.textContent =
+              "Please complete all keychain personalization names.";
+            return;
+          }
+        }
+
         orderItems.push({
           product_id: product.id,
           product_name: product.name,
@@ -562,7 +657,8 @@
           wallet_color: walletColor,
           keychain_color: keychainColor,
           spray_color: sprayColor,
-          charms
+          charms,
+          personalization_names: personalizationNames
         });
       }
 
@@ -584,11 +680,11 @@
         payment_method: form.get("payment_method"),
         reference: form.get("reference"),
         notes: form.get("notes"),
+        requested_date: requestedDate,
         items: orderItems,
         total
       };
 
-      // NO AUTOMATIC TAB OR MESSENGER REDIRECT
       submitButton.disabled = true;
       msg.textContent = "Submitting your order...";
 
@@ -620,6 +716,7 @@
         showMessengerOptions(orderMessage, orderNumber);
 
         formElement.reset();
+        requestedDateInput.min = localDateString();
         itemsHost.innerHTML = "";
 
         addItem();
@@ -636,7 +733,6 @@
     });
   }
 
-  // CUSTOMER ORDER TRACKING
   const trackForm = document.getElementById("track-form");
 
   if (trackForm) {
@@ -656,7 +752,6 @@
       if (!client) {
         result.textContent =
           "Order tracking is temporarily unavailable.";
-
         return;
       }
 
@@ -671,14 +766,12 @@
       if (error) {
         result.textContent =
           "Unable to check your order. Please try again.";
-
         return;
       }
 
       if (!data || !data.length) {
         result.textContent =
           "No matching order found. Please check your tracking number and mobile number.";
-
         return;
       }
 
@@ -712,7 +805,6 @@
     });
   }
 
-  // START THE SHOP AFTER PRODUCTS LOAD
   async function initializeShop() {
     const loaded = await loadProducts();
 
