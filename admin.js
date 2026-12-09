@@ -25,9 +25,15 @@ const STATUSES = [
   "Cancelled"
 ];
 
+const PRODUCT_BUCKET = "product-images";
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+
 let currentUser = null;
 let allOrders = [];
 let allInventory = [];
+let allProducts = [];
+let selectedImageFile = null;
+let previewObjectUrl = null;
 
 // ==========================================
 // HELPER FUNCTIONS
@@ -81,6 +87,15 @@ function showLoginMessage(message, isError = true) {
   element.style.color = isError ? "#c0395b" : "#47865c";
 }
 
+function showProductMessage(message, isError = false) {
+  const element = $("products-message");
+
+  if (!element) return;
+
+  element.textContent = message;
+  element.style.color = isError ? "#c0395b" : "#47865c";
+}
+
 function getOrderNumber(order) {
   return order.order_number || order.id || "—";
 }
@@ -117,7 +132,6 @@ function getOrderItems(order) {
 // ==========================================
 
 async function checkAdminAccess(user) {
-  // First check using the authenticated user's ID.
   const byUserId = await db
     .from("shop_admins")
     .select("*")
@@ -128,7 +142,7 @@ async function checkAdminAccess(user) {
     return true;
   }
 
-  // Fallback for setups that identify admins by email.
+  // Compatibility fallback for email-based admin setups.
   const byEmail = await db
     .from("shop_admins")
     .select("*")
@@ -211,6 +225,7 @@ $("admin-logout").addEventListener("click", async () => {
   currentUser = null;
   allOrders = [];
   allInventory = [];
+  allProducts = [];
 
   $("admin-dashboard").hidden = true;
   $("admin-login-screen").hidden = false;
@@ -245,7 +260,8 @@ async function loadDashboardData() {
 
   await Promise.all([
     loadOrders(),
-    loadInventory()
+    loadInventory(),
+    loadProducts()
   ]);
 
   updateOverview();
@@ -567,6 +583,348 @@ $("inventory-table-body").addEventListener("click", async (event) => {
   showMessage("Inventory quantity updated.");
 
   await loadInventory();
+});
+
+// ==========================================
+// PRODUCT MANAGEMENT
+// ==========================================
+
+async function loadProducts() {
+  const list = $("admin-products-list");
+
+  if (list) {
+    list.innerHTML = "<p>Loading products...</p>";
+  }
+
+  const { data, error } = await db
+    .from("products")
+    .select("*")
+    .order("sort_order", { ascending: true });
+
+  if (error) {
+    showProductMessage(
+      "Unable to load products: " + error.message,
+      true
+    );
+
+    if (list) {
+      list.innerHTML = "<p>Unable to load products.</p>";
+    }
+
+    return;
+  }
+
+  allProducts = data || [];
+
+  renderProductList();
+}
+
+function renderProductList() {
+  const list = $("admin-products-list");
+
+  if (!list) return;
+
+  if (!allProducts.length) {
+    list.innerHTML = "<p>No products found.</p>";
+    return;
+  }
+
+  list.innerHTML = allProducts.map(product => `
+    <article class="admin-product-card">
+
+      <div class="admin-product-image">
+        ${
+          product.image_url
+            ? `<img
+                src="${escapeHTML(product.image_url)}"
+                alt="${escapeHTML(product.name)}"
+                loading="lazy"
+              >`
+            : "<span>No photo</span>"
+        }
+      </div>
+
+      <div class="admin-product-details">
+        <h3>${escapeHTML(product.name)}</h3>
+
+        <p>${money(product.price)}</p>
+
+        <small>
+          ${product.is_active ? "Active in shop" : "Hidden from shop"}
+        </small>
+
+        <div class="admin-product-actions">
+          <button
+            type="button"
+            class="admin-primary-button edit-product-button"
+            data-product-id="${escapeHTML(product.id)}"
+          >
+            Edit Product
+          </button>
+        </div>
+      </div>
+
+    </article>
+  `).join("");
+}
+
+function resetProductForm() {
+  const form = $("product-form");
+
+  if (form) form.reset();
+
+  $("product-id").value = "";
+  $("product-editor-title").textContent = "Edit Product";
+  $("product-active").checked = true;
+  $("product-image-file").value = "";
+
+  selectedImageFile = null;
+
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl);
+    previewObjectUrl = null;
+  }
+
+  $("product-image-preview").innerHTML =
+    "<span>No product photo selected</span>";
+}
+
+function editProduct(productId) {
+  const product = allProducts.find(
+    item => item.id === productId
+  );
+
+  if (!product) return;
+
+  resetProductForm();
+
+  $("product-editor-title").textContent =
+    "Edit " + product.name;
+
+  $("product-id").value = product.id;
+  $("product-name").value = product.name || "";
+  $("product-description").value = product.description || "";
+  $("product-price").value = Number(product.price);
+  $("product-active").checked = !!product.is_active;
+
+  if (product.image_url) {
+    $("product-image-preview").innerHTML = `
+      <img
+        src="${escapeHTML(product.image_url)}"
+        alt="${escapeHTML(product.name)}"
+      >
+    `;
+  }
+
+  $("product-editor-card").scrollIntoView({
+    behavior: "smooth",
+    block: "start"
+  });
+}
+
+$("admin-products-list").addEventListener("click", event => {
+  const button = event.target.closest(".edit-product-button");
+
+  if (!button) return;
+
+  editProduct(button.dataset.productId);
+});
+
+// ==========================================
+// PRODUCT IMAGE PREVIEW
+// ==========================================
+
+$("product-image-file").addEventListener("change", event => {
+  const file = event.target.files?.[0];
+
+  if (!file) {
+    selectedImageFile = null;
+    return;
+  }
+
+  const allowedTypes = [
+    "image/jpeg",
+    "image/png",
+    "image/webp"
+  ];
+
+  if (!allowedTypes.includes(file.type)) {
+    showProductMessage(
+      "Please select a JPG, PNG, or WEBP image.",
+      true
+    );
+
+    event.target.value = "";
+    selectedImageFile = null;
+    return;
+  }
+
+  if (file.size > MAX_IMAGE_SIZE) {
+    showProductMessage(
+      "Your image is too large. Please choose an image under 5 MB.",
+      true
+    );
+
+    event.target.value = "";
+    selectedImageFile = null;
+    return;
+  }
+
+  selectedImageFile = file;
+
+  if (previewObjectUrl) {
+    URL.revokeObjectURL(previewObjectUrl);
+  }
+
+  previewObjectUrl = URL.createObjectURL(file);
+
+  $("product-image-preview").innerHTML = `
+    <img
+      src="${previewObjectUrl}"
+      alt="New product photo preview"
+    >
+  `;
+
+  showProductMessage("Photo preview ready.", false);
+});
+
+// ==========================================
+// UPLOAD PRODUCT IMAGE
+// ==========================================
+
+async function uploadProductImage(file, productId) {
+  const extension = file.name.split(".").pop().toLowerCase();
+
+  const safeExtension = ["jpg", "jpeg", "png", "webp"]
+    .includes(extension)
+    ? extension
+    : "jpg";
+
+  const filePath =
+    `${productId}/${Date.now()}-${crypto.randomUUID()}.${safeExtension}`;
+
+  const { data, error } = await db.storage
+    .from(PRODUCT_BUCKET)
+    .upload(filePath, file, {
+      cacheControl: "3600",
+      upsert: false,
+      contentType: file.type
+    });
+
+  if (error) {
+    throw new Error("Photo upload failed: " + error.message);
+  }
+
+  const { data: publicData } = db.storage
+    .from(PRODUCT_BUCKET)
+    .getPublicUrl(data.path);
+
+  if (!publicData?.publicUrl) {
+    throw new Error("Could not generate the public photo URL.");
+  }
+
+  return publicData.publicUrl;
+}
+
+// ==========================================
+// SAVE PRODUCT
+// ==========================================
+
+$("product-form").addEventListener("submit", async event => {
+  event.preventDefault();
+
+  const productId = $("product-id").value;
+  const name = $("product-name").value.trim();
+  const description = $("product-description").value.trim();
+  const price = Number($("product-price").value);
+  const isActive = $("product-active").checked;
+
+  if (!productId) {
+    showProductMessage(
+      "Please select an existing product to edit.",
+      true
+    );
+    return;
+  }
+
+  if (!name) {
+    showProductMessage("Product name is required.", true);
+    return;
+  }
+
+  if (!Number.isFinite(price) || price < 0) {
+    showProductMessage("Please enter a valid product price.", true);
+    return;
+  }
+
+  const originalProduct = allProducts.find(
+    product => product.id === productId
+  );
+
+  if (!originalProduct) {
+    showProductMessage("Product not found. Please refresh.", true);
+    return;
+  }
+
+  const button = $("save-product-button");
+
+  button.disabled = true;
+  button.textContent = "Saving...";
+
+  try {
+    let imageUrl = originalProduct.image_url || null;
+
+    if (selectedImageFile) {
+      showProductMessage("Uploading your product photo...");
+
+      imageUrl = await uploadProductImage(
+        selectedImageFile,
+        productId
+      );
+    }
+
+    showProductMessage("Saving product details...");
+
+    const { error } = await db
+      .from("products")
+      .update({
+        name,
+        description: description || null,
+        price,
+        image_url: imageUrl,
+        is_active: isActive,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", productId);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    showProductMessage(
+      "Product updated successfully! Your customer shop will show the updated details.",
+      false
+    );
+
+    resetProductForm();
+
+    await loadProducts();
+
+  } catch (error) {
+    showProductMessage(
+      "Could not save product: " + error.message,
+      true
+    );
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Save Product";
+  }
+});
+
+$("cancel-product-edit").addEventListener("click", () => {
+  resetProductForm();
+  showProductMessage("Editing cancelled.", false);
 });
 
 // ==========================================
