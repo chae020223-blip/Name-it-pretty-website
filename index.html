@@ -12,7 +12,7 @@
 
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="app.js?v=messenger20261209"></script>
+  <script defer src="app.js?v=deadline-names-20261209"></script>
 </head>
 
 <body>
@@ -63,13 +63,28 @@
 
         <label>
           Mobile number
-          <input name="phone" required inputmode="tel" placeholder="09XXXXXXXXX">
+          <input name="phone" type="tel" required inputmode="tel" placeholder="09XXXXXXXXX">
         </label>
 
         <label>
           Delivery address
           <textarea name="address" rows="2" placeholder="Your complete address"></textarea>
         </label>
+
+        <label>
+          When do you need your order?
+          <input
+            type="date"
+            id="requested-date"
+            name="requested_date"
+            required
+          >
+        </label>
+
+        <p class="small-note">
+          Your requested date is subject to stock availability and confirmation by Name it Pretty.
+          Please wait for our confirmation before assuming your order will be ready.
+        </p>
 
         <div id="order-items" class="order-items"></div>
 
@@ -79,7 +94,7 @@
 
         <label>
           Additional notes
-          <textarea name="notes" rows="2" placeholder="Name to customize, design requests, etc."></textarea>
+          <textarea name="notes" rows="2" placeholder="Design requests or other instructions"></textarea>
         </label>
 
         <label>
