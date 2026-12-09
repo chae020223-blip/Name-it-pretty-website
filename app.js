@@ -39,27 +39,11 @@
     "Green", "Purple", "Nude", "White"
   ];
 
-  const initialStocks = {
-    keychain: {
-      "Army green": 4, "Lime green": 9, "Fuchsia pink": 3,
-      "Gold": 3, "Mustard": 2, "Yellow": 3, "Silver": 1,
-      "Pink": 2, "Dark brown": 1, "Red": 1, "Lavender": 1,
-      "Black": 0, "White": 0, "Light blue": 0, "Nude": 0
-    },
-    spray: { "Pink": 11, "Blue": 12, "Black": 20, "White": 17 },
-    wallet: {
-      "Black": 3, "Pink": 1, "Blue": 2, "Brown": 2,
-      "Green": 1, "Purple": 1, "Nude": 1, "White": 1
-    }
+  let stock = {
+    keychain: {},
+    spray: {},
+    wallet: {}
   };
-
-  let stock = initialStocks;
-
-  try {
-    stock = JSON.parse(localStorage.getItem("nip_demo_stock")) || initialStocks;
-  } catch (_) {
-    stock = initialStocks;
-  }
 
   const grid = document.getElementById("product-grid");
   const itemsHost = document.getElementById("order-items");
@@ -75,7 +59,11 @@
   }
 
   function stockText(group) {
-    return Object.entries(stock[group] || {})
+    const entries = Object.entries(stock[group] || {});
+
+    if (!entries.length) return "Loading stock...";
+
+    return entries
       .map(([color, count]) => `${color}: ${count}`)
       .join(" · ");
   }
@@ -86,15 +74,18 @@
     grid.innerHTML = products.map(p => `
       <article class="product-card">
         <div class="product-image">${escapeHtml(p.name)}</div>
+
         <div class="product-info">
           <h3>${escapeHtml(p.name)}</h3>
           <div class="price">${money(p.price)}</div>
+
           <div class="stock-list">
             ${escapeHtml(
               p.id.includes("wallet")
                 ? stockText("wallet")
                 : stockText("keychain")
             )}
+
             ${p.id.includes("spray")
               ? "<br>Spray: " + escapeHtml(stockText("spray"))
               : ""}
@@ -113,11 +104,82 @@
 
     return `<option value="">Choose ${group}</option>` +
       colors.map(color => {
-        const count = stock[stockGroup]?.[color] || 0;
-        return `<option value="${escapeHtml(color)}">
-          ${escapeHtml(color)} (${count} left)
-        </option>`;
+        const count = stock[stockGroup]?.[color] ?? 0;
+
+        return `
+          <option value="${escapeHtml(color)}"
+            ${count <= 0 ? "disabled" : ""}>
+            ${escapeHtml(color)} (${count} left)
+          </option>
+        `;
       }).join("");
+  }
+
+  async function loadInventory() {
+    if (!client) return;
+
+    const { data, error } = await client
+      .from("inventory")
+      .select("item_type, color, quantity");
+
+    if (error) {
+      console.error("Inventory loading failed:", error.message);
+      return;
+    }
+
+    stock = {
+      keychain: {},
+      spray: {},
+      wallet: {}
+    };
+
+    data.forEach(item => {
+      if (stock[item.item_type]) {
+        stock[item.item_type][item.color] = item.quantity;
+      }
+    });
+
+    renderProducts();
+
+    itemsHost.querySelectorAll(".order-item").forEach(div => {
+      const colorFields = [
+        {
+          selector: ".wallet-color",
+          colors: walletColors,
+          group: "Wallet"
+        },
+        {
+          selector: ".keychain-color",
+          colors: keychainColors,
+          group: "Keychain"
+        },
+        {
+          selector: ".spray-color",
+          colors: sprayColors,
+          group: "Spray"
+        }
+      ];
+
+      colorFields.forEach(field => {
+        const select = div.querySelector(field.selector);
+        if (!select) return;
+
+        const selected = select.value;
+
+        select.innerHTML = options(field.colors, field.group);
+
+        if (
+          selected &&
+          [...select.options].some(option =>
+            option.value === selected && !option.disabled
+          )
+        ) {
+          select.value = selected;
+        } else {
+          select.value = "";
+        }
+      });
+    });
   }
 
   function addItem() {
@@ -130,7 +192,9 @@
     div.innerHTML = `
       <div class="order-item-head">
         <strong>Product ${id}</strong>
-        <button type="button" class="outline-button remove-item">Remove</button>
+        <button type="button" class="outline-button remove-item">
+          Remove
+        </button>
       </div>
 
       <label>
@@ -148,27 +212,35 @@
       <div class="order-item-grid">
         <label class="wallet-field" hidden>
           Wallet color
-          <select class="wallet-color">${options(walletColors, "Wallet")}</select>
+          <select class="wallet-color">
+            ${options(walletColors, "Wallet")}
+          </select>
         </label>
 
         <label class="keychain-field" hidden>
           Keychain color
-          <select class="keychain-color">${options(keychainColors, "Keychain")}</select>
+          <select class="keychain-color">
+            ${options(keychainColors, "Keychain")}
+          </select>
         </label>
 
         <label class="spray-field" hidden>
           Alcohol spray color
-          <select class="spray-color">${options(sprayColors, "Spray")}</select>
+          <select class="spray-color">
+            ${options(sprayColors, "Spray")}
+          </select>
         </label>
 
         <label>
           Quantity
-          <input class="qty" type="number" min="1" max="99" value="1" required>
+          <input class="qty" type="number" min="1" max="99"
+            value="1" required>
         </label>
 
         <label>
           Slide charms (₱15 each)
-          <input class="charms" type="number" min="0" value="0">
+          <input class="charms" type="number" min="0" step="1"
+            value="0">
         </label>
       </div>
 
@@ -185,9 +257,14 @@
     div.querySelector(".product-select").onchange = () => {
       const value = div.querySelector(".product-select").value;
 
-      div.querySelector(".wallet-field").hidden = !value.includes("wallet");
-      div.querySelector(".keychain-field").hidden = !value.includes("keychain");
-      div.querySelector(".spray-field").hidden = !value.includes("spray");
+      div.querySelector(".wallet-field").hidden =
+        !value.includes("wallet");
+
+      div.querySelector(".keychain-field").hidden =
+        !value.includes("keychain");
+
+      div.querySelector(".spray-field").hidden =
+        !value.includes("spray");
 
       calcTotal();
     };
@@ -208,7 +285,9 @@
       const qty = Number(div.querySelector(".qty").value || 0);
       const charms = Number(div.querySelector(".charms").value || 0);
 
-      const subtotal = (product ? product.price * qty : 0) + charms * 15;
+      const subtotal =
+        (product ? product.price * qty : 0) + charms * 15;
+
       total += subtotal;
 
       div.querySelector(".item-subtotal").textContent =
@@ -216,11 +295,14 @@
     });
 
     document.getElementById("order-total").textContent = money(total);
+
     return total;
   }
 
   document.getElementById("add-item").onclick = addItem;
+
   addItem();
+  loadInventory();
 
   function makeOrderNumber() {
     const bytes = new Uint8Array(4);
@@ -231,6 +313,34 @@
         .map(b => b.toString(16).padStart(2, "0"))
         .join("")
         .toUpperCase();
+  }
+
+  function makeWhatsAppUrl(order, orderNumber) {
+    const lines = order.items.map(item =>
+      `${item.product_name} x${item.quantity} — ${
+        money(item.unit_price * item.quantity + item.charms * 15)
+      }` +
+      `${item.wallet_color ? "; Wallet: " + item.wallet_color : ""}` +
+      `${item.keychain_color ? "; Keychain: " + item.keychain_color : ""}` +
+      `${item.spray_color ? "; Spray: " + item.spray_color : ""}` +
+      `${item.charms ? "; Charms: " + item.charms : ""}`
+    ).join("\n");
+
+    const whatsappText =
+      `Hello Name it Pretty! I'd like to place an order.\n\n` +
+      `Order Number: ${orderNumber}\n` +
+      `Name: ${order.customer_name}\n` +
+      `Mobile: ${order.phone}\n` +
+      `Address: ${order.address || "Not provided"}\n\n` +
+      `${lines}\n\n` +
+      `Total: ${money(order.total)}\n` +
+      `Payment: ${order.payment_method}\n` +
+      `Reference: ${order.reference || "N/A"}\n` +
+      `Notes: ${order.notes || "None"}`;
+
+    return `https://wa.me/${WHATSAPP_NUMBER}?text=${
+      encodeURIComponent(whatsappText)
+    }`;
   }
 
   function showWhatsAppLink(message, url) {
@@ -270,8 +380,47 @@
       const qty = Number(div.querySelector(".qty").value);
       const charms = Number(div.querySelector(".charms").value || 0);
 
-      if (!Number.isInteger(qty) || qty < 1 || qty > 99 || charms < 0) {
+      if (
+        !Number.isInteger(qty) ||
+        qty < 1 ||
+        qty > 99 ||
+        !Number.isInteger(charms) ||
+        charms < 0
+      ) {
         msg.textContent = "Please enter valid quantities.";
+        return;
+      }
+
+      const walletColor =
+        div.querySelector(".wallet-color").value;
+
+      const keychainColor =
+        div.querySelector(".keychain-color").value;
+
+      const sprayColor =
+        div.querySelector(".spray-color").value;
+
+      if (
+        product.id.includes("wallet") &&
+        !walletColor
+      ) {
+        msg.textContent = "Please choose a wallet color.";
+        return;
+      }
+
+      if (
+        product.id.includes("keychain") &&
+        !keychainColor
+      ) {
+        msg.textContent = "Please choose a keychain color.";
+        return;
+      }
+
+      if (
+        product.id.includes("spray") &&
+        !sprayColor
+      ) {
+        msg.textContent = "Please choose an alcohol spray color.";
         return;
       }
 
@@ -280,9 +429,9 @@
         product_name: product.name,
         unit_price: product.price,
         quantity: qty,
-        wallet_color: div.querySelector(".wallet-color").value,
-        keychain_color: div.querySelector(".keychain-color").value,
-        spray_color: div.querySelector(".spray-color").value,
+        wallet_color: walletColor,
+        keychain_color: keychainColor,
+        spray_color: sprayColor,
         charms
       });
     }
@@ -298,10 +447,7 @@
       0
     );
 
-    const orderNumber = makeOrderNumber();
-
     const order = {
-      order_number: orderNumber,
       customer_name: form.get("customer_name"),
       phone: form.get("phone"),
       address: form.get("address"),
@@ -312,33 +458,6 @@
       total
     };
 
-    const lines = orderItems.map(item =>
-      `${item.product_name} x${item.quantity} — ${
-        money(item.unit_price * item.quantity + item.charms * 15)
-      }` +
-      `${item.wallet_color ? "; Wallet: " + item.wallet_color : ""}` +
-      `${item.keychain_color ? "; Keychain: " + item.keychain_color : ""}` +
-      `${item.spray_color ? "; Spray: " + item.spray_color : ""}` +
-      `${item.charms ? "; Charms: " + item.charms : ""}`
-    ).join("\n");
-
-    const whatsappText =
-      `Hello Name it Pretty! I'd like to place an order.\n\n` +
-      `Order Number: ${orderNumber}\n` +
-      `Name: ${order.customer_name}\n` +
-      `Mobile: ${order.phone}\n` +
-      `Address: ${order.address || "Not provided"}\n\n` +
-      `${lines}\n\n` +
-      `Total: ${money(total)}\n` +
-      `Payment: ${order.payment_method}\n` +
-      `Reference: ${order.reference || "N/A"}\n` +
-      `Notes: ${order.notes || "None"}`;
-
-    const whatsappUrl =
-      `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappText)}`;
-
-    // Open the WhatsApp tab immediately during the customer's button tap.
-    // This helps prevent popup blockers from stopping it after the database request.
     const whatsappTab = window.open("about:blank", "_blank");
 
     submitButton.disabled = true;
@@ -346,22 +465,50 @@
 
     try {
       if (!client) {
-        if (whatsappTab) whatsappTab.location.href = whatsappUrl;
+        const demoOrderNumber = makeOrderNumber();
+        const demoUrl = makeWhatsAppUrl(order, demoOrderNumber);
+
+        if (whatsappTab) {
+          whatsappTab.location.href = demoUrl;
+        }
 
         showWhatsAppLink(
           "Demo mode: your order was not saved to the database.",
-          whatsappUrl
+          demoUrl
         );
+
         return;
       }
 
-      const { error } = await client.from("orders").insert(order);
+      const { data, error } = await client.rpc("submit_shop_order", {
+        p_order: order
+      });
 
       if (error) {
         if (whatsappTab) whatsappTab.close();
-        msg.textContent = "Could not submit order: " + error.message;
+
+        msg.textContent =
+          "Could not submit order: " + error.message;
+
         return;
       }
+
+      const savedOrder = data?.[0];
+
+      if (!savedOrder) {
+        if (whatsappTab) whatsappTab.close();
+
+        msg.textContent =
+          "Order was not confirmed. Please try again.";
+
+        return;
+      }
+
+      const orderNumber = savedOrder.order_number;
+
+      order.total = Number(savedOrder.total);
+
+      const whatsappUrl = makeWhatsAppUrl(order, orderNumber);
 
       if (whatsappTab) {
         whatsappTab.location.href = whatsappUrl;
@@ -374,12 +521,17 @@
 
       formElement.reset();
       itemsHost.innerHTML = "";
+
       addItem();
       calcTotal();
 
+      await loadInventory();
+
     } catch (error) {
       if (whatsappTab) whatsappTab.close();
+
       msg.textContent = "Something went wrong: " + error.message;
+
     } finally {
       submitButton.disabled = false;
     }
@@ -393,29 +545,41 @@
       e.preventDefault();
 
       const result = document.getElementById("track-result");
-      const orderNumber = document.getElementById("track-order-number").value.trim();
-      const phone = document.getElementById("track-phone").value.trim();
+
+      const orderNumber =
+        document.getElementById("track-order-number").value.trim();
+
+      const phone =
+        document.getElementById("track-phone").value.trim();
 
       result.textContent = "Checking your order...";
 
       if (!client) {
-        result.textContent = "Order tracking is temporarily unavailable.";
+        result.textContent =
+          "Order tracking is temporarily unavailable.";
+
         return;
       }
 
-      const { data, error } = await client.rpc("lookup_order_status", {
-        p_order_number: orderNumber,
-        p_phone: phone
-      });
+      const { data, error } = await client.rpc(
+        "lookup_order_status",
+        {
+          p_order_number: orderNumber,
+          p_phone: phone
+        }
+      );
 
       if (error) {
-        result.textContent = "Unable to check your order. Please try again.";
+        result.textContent =
+          "Unable to check your order. Please try again.";
+
         return;
       }
 
       if (!data || !data.length) {
         result.textContent =
           "No matching order found. Please check your tracking number and mobile number.";
+
         return;
       }
 
@@ -424,10 +588,24 @@
       result.innerHTML = `
         <div class="tracking-result">
           <h3>Order Found ♡</h3>
-          <p><strong>Tracking Number:</strong> ${escapeHtml(order.order_number)}</p>
-          <p><strong>Status:</strong> ${escapeHtml(order.status)}</p>
-          <p><strong>Total:</strong> ${money(order.total)}</p>
-          <p><strong>Order Date:</strong>
+
+          <p>
+            <strong>Tracking Number:</strong>
+            ${escapeHtml(order.order_number)}
+          </p>
+
+          <p>
+            <strong>Status:</strong>
+            ${escapeHtml(order.status)}
+          </p>
+
+          <p>
+            <strong>Total:</strong>
+            ${money(order.total)}
+          </p>
+
+          <p>
+            <strong>Order Date:</strong>
             ${new Date(order.created_at).toLocaleString()}
           </p>
         </div>
@@ -467,7 +645,10 @@
 
     if (adminError || !admins?.length) {
       await client.auth.signOut();
-      adminMsg.textContent = "This account is not authorized as a shop admin.";
+
+      adminMsg.textContent =
+        "This account is not authorized as a shop admin.";
+
       return;
     }
 
@@ -483,7 +664,9 @@
       .limit(30);
 
     if (error) {
-      adminOrders.textContent = "Unable to load orders: " + error.message;
+      adminOrders.textContent =
+        "Unable to load orders: " + error.message;
+
       return;
     }
 
@@ -513,13 +696,16 @@
 
         <p><strong>Order status:</strong></p>
 
-        <select class="admin-status" data-order-id="${escapeHtml(order.id)}">
+        <select class="admin-status"
+          data-order-id="${escapeHtml(order.id)}">
+
           ${statuses.map(status => `
             <option value="${status}"
               ${order.status === status ? "selected" : ""}>
               ${status}
             </option>
           `).join("")}
+
         </select>
 
         <pre>${escapeHtml(JSON.stringify(order.items, null, 2))}</pre>
@@ -544,11 +730,14 @@
         if (updateError) {
           adminMsg.textContent =
             "Could not update status: " + updateError.message;
+
           return;
         }
 
         adminMsg.textContent =
           "Order status updated to " + newStatus + ".";
+
+        await loadAdmin();
       });
     });
   }
@@ -557,7 +746,9 @@
     e.preventDefault();
 
     if (!client) {
-      adminMsg.textContent = "Please configure Supabase in config.js first.";
+      adminMsg.textContent =
+        "Please configure Supabase in config.js first.";
+
       return;
     }
 
@@ -575,6 +766,7 @@
 
   document.getElementById("logout").onclick = async () => {
     if (client) await client.auth.signOut();
+
     await loadAdmin();
   };
 
