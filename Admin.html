@@ -1,0 +1,292 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | Name it Pretty</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="admin.js" defer></script>
+</head>
+
+<body class="admin-body">
+
+  <!-- ADMIN LOGIN -->
+  <section id="admin-login-screen" class="admin-login-screen">
+    <div class="admin-login-card">
+      <div class="admin-login-brand">Name it Pretty</div>
+      <p>Admin Dashboard</p>
+
+      <form id="admin-login-form">
+        <label for="admin-email">Email Address</label>
+        <input
+          type="email"
+          id="admin-email"
+          name="email"
+          placeholder="Enter your admin email"
+          required
+        >
+
+        <label for="admin-password">Password</label>
+        <input
+          type="password"
+          id="admin-password"
+          name="password"
+          placeholder="Enter your password"
+          required
+        >
+
+        <button type="submit" class="admin-primary-button">
+          Log In
+        </button>
+
+        <p id="admin-login-message" class="admin-message"></p>
+      </form>
+
+      <a href="index.html" class="admin-back-link">
+        ← Back to Shop
+      </a>
+    </div>
+  </section>
+
+
+  <!-- ADMIN DASHBOARD -->
+  <section id="admin-dashboard" hidden>
+    <div class="admin-layout">
+
+      <!-- SIDEBAR -->
+      <aside class="admin-sidebar">
+        <div class="admin-sidebar-brand">
+          <h2>Name it Pretty</h2>
+          <p>Admin Panel</p>
+        </div>
+
+        <nav class="admin-nav">
+          <button class="active" data-section="overview" type="button">
+            Overview
+          </button>
+          <button data-section="orders" type="button">
+            Orders
+          </button>
+          <button data-section="inventory" type="button">
+            Inventory
+          </button>
+          <button data-section="products" type="button">
+            Products
+          </button>
+          <button data-section="reports" type="button">
+            Reports
+          </button>
+          <button data-section="settings" type="button">
+            Settings
+          </button>
+        </nav>
+
+        <button id="admin-logout" class="admin-logout-button" type="button">
+          Log Out
+        </button>
+      </aside>
+
+
+      <!-- MAIN CONTENT -->
+      <main class="admin-main">
+
+        <header class="admin-topbar">
+          <div>
+            <h1 id="admin-page-title">Overview</h1>
+            <p>Welcome to your shop dashboard!</p>
+          </div>
+          <span id="admin-user-email"></span>
+        </header>
+
+        <p id="admin-message" class="admin-message"></p>
+
+
+        <!-- OVERVIEW -->
+        <section id="section-overview" class="admin-section">
+          <div class="admin-stats">
+
+            <div class="admin-stat-card">
+              <p>Total Orders</p>
+              <h2 id="stat-total-orders">0</h2>
+            </div>
+
+            <div class="admin-stat-card">
+              <p>Pending Orders</p>
+              <h2 id="stat-pending-orders">0</h2>
+            </div>
+
+            <div class="admin-stat-card">
+              <p>Completed Orders</p>
+              <h2 id="stat-completed-orders">0</h2>
+            </div>
+
+            <div class="admin-stat-card">
+              <p>Total Sales</p>
+              <h2 id="stat-total-sales">₱0.00</h2>
+            </div>
+
+          </div>
+
+          <div class="admin-content-card">
+            <h2>Recent Orders</h2>
+            <div id="recent-orders">
+              <p>Loading orders...</p>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- ORDERS -->
+        <section id="section-orders" class="admin-section" hidden>
+          <div class="admin-content-card">
+            <h2>Manage Orders</h2>
+
+            <div class="admin-filters">
+              <input
+                type="search"
+                id="order-search"
+                placeholder="Search customer or order number..."
+              >
+
+              <select id="order-status-filter">
+                <option value="All">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Confirmed">Confirmed</option>
+                <option value="Processing">Processing</option>
+                <option value="Completed">Completed</option>
+                <option value="Cancelled">Cancelled</option>
+              </select>
+            </div>
+
+            <div class="admin-table-wrapper">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Order No.</th>
+                    <th>Customer</th>
+                    <th>Date</th>
+                    <th>Total</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-table-body">
+                  <tr>
+                    <td colspan="5">Loading orders...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- INVENTORY -->
+        <section id="section-inventory" class="admin-section" hidden>
+          <div class="admin-content-card">
+            <h2>Inventory Management</h2>
+            <p>View your available stocks and update quantities.</p>
+
+            <div class="admin-table-wrapper">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th>Color</th>
+                    <th>Current Stock</th>
+                    <th>New Quantity</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-table-body">
+                  <tr>
+                    <td colspan="5">Loading inventory...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- PRODUCTS -->
+        <section id="section-products" class="admin-section" hidden>
+          <div class="admin-content-card">
+            <h2>Product Management</h2>
+            <p>
+              This section will let you manage product names, prices,
+              descriptions, and photos.
+            </p>
+            <div id="products-management-content">
+              <p>
+                Your current product catalog is still managed by the shop
+                website. We'll connect this section to your database and
+                photo storage before enabling product edits.
+              </p>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- REPORTS -->
+        <section id="section-reports" class="admin-section" hidden>
+          <div class="admin-stats">
+
+            <div class="admin-stat-card">
+              <p>Total Orders</p>
+              <h2 id="report-total-orders">0</h2>
+            </div>
+
+            <div class="admin-stat-card">
+              <p>Total Sales</p>
+              <h2 id="report-total-sales">₱0.00</h2>
+            </div>
+
+            <div class="admin-stat-card">
+              <p>Cancelled Orders</p>
+              <h2 id="report-cancelled-orders">0</h2>
+            </div>
+
+            <div class="admin-stat-card">
+              <p>This Month's Sales</p>
+              <h2 id="report-month-sales">₱0.00</h2>
+            </div>
+
+          </div>
+
+          <div class="admin-content-card">
+            <h2>Monthly Sales Report</h2>
+            <div id="reports-table-body">
+              <p>Sales information will appear here.</p>
+            </div>
+          </div>
+        </section>
+
+
+        <!-- SETTINGS -->
+        <section id="section-settings" class="admin-section" hidden>
+          <div class="admin-content-card">
+            <h2>Shop Settings</h2>
+
+            <p><strong>Shop Name:</strong> Name it Pretty</p>
+            <p><strong>Currency:</strong> Philippine Peso (₱)</p>
+            <p>
+              <strong>Admin Account:</strong>
+              <span id="settings-admin-email">Not logged in</span>
+            </p>
+
+            <p>
+              Your dashboard uses the same secure Supabase account
+              and admin authorization as your existing shop system.
+            </p>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </section>
+
+</body>
+</html>
