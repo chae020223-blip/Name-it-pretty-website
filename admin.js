@@ -60,6 +60,10 @@ let previewObjectUrl = null;
 let dashboardLoading = false;
 let dashboardOpening = false;
 
+// Inventory changes are held until the single Save button is clicked.
+let inventoryChanges = new Map();
+let inventorySaving = false;
+
 // ==========================================
 // GENERAL HELPERS
 // ==========================================
@@ -335,8 +339,6 @@ async function checkAdminAccess(user) {
 
 // ==========================================
 // OPEN DASHBOARD
-// IMPORTANT: A DATA-LOADING ERROR MUST NOT
-// AUTOMATICALLY SEND THE ADMIN BACK TO LOGIN.
 // ==========================================
 
 async function openDashboard(user) {
@@ -368,8 +370,6 @@ async function openDashboard(user) {
       return;
     }
 
-    // Admin has been verified.
-    // Keep the authenticated session and show dashboard.
     currentUser = user;
 
     $("admin-login-screen").hidden = true;
@@ -380,14 +380,11 @@ async function openDashboard(user) {
 
     showMessage("Login successful. Loading your dashboard...");
 
-    // Dashboard loading is handled separately.
-    // Errors here will NOT hide the dashboard.
     await loadDashboardData();
 
   } catch (error) {
     console.error("Dashboard opening error:", error);
 
-    // Keep the admin logged in.
     $("admin-login-screen").hidden = true;
     $("admin-dashboard").hidden = false;
 
@@ -479,6 +476,7 @@ $("admin-logout").addEventListener("click", async () => {
     allInventory = [];
     allProducts = [];
     allEvents = [];
+    inventoryChanges.clear();
 
     $("admin-dashboard").hidden = true;
     $("admin-login-screen").hidden = false;
@@ -624,6 +622,9 @@ async function loadInventory() {
   }
 
   allInventory = data || [];
+
+  // Discard pending edits only when explicitly refreshing
+  // from the database after a successful save or initial load.
   renderInventory();
 }
 
@@ -903,197 +904,323 @@ $("orders-table-body").addEventListener("change", async event => {
 
 // ==========================================
 // INVENTORY MANAGEMENT
-// ADD / SUBTRACT + ENTER TO SAVE
-// NOTE: This uses your existing inventory table.
+// MINUS / PLUS + ONE SAVE BUTTON
 // ==========================================
+
+function updateInventorySaveButton() {
+  const button = $("inventory-save-all");
+  if (!button) return;
+
+  button.disabled =
+    inventoryChanges.size === 0 || inventorySaving;
+
+  button.title = inventoryChanges.size
+    ? `Save ${inventoryChanges.size} changed item(s)`
+    : "No inventory changes to save";
+}
 
 function renderInventory() {
   const tbody = $("inventory-table-body");
+  if (!tbody) return;
 
   if (!allInventory.length) {
     tbody.innerHTML =
-      '<tr><td colspan="6">No inventory records found.</td></tr>';
+      '<tr><td colspan="3">No inventory records found.</td></tr>';
+
+    updateInventorySaveButton();
     return;
   }
 
-  tbody.innerHTML = allInventory.map(item => `
-    <tr>
-      <td>${escapeHTML(item.item_type)}</td>
-      <td>${escapeHTML(item.color || "—")}</td>
-      <td><strong>${Number(item.quantity || 0)}</strong></td>
+  tbody.innerHTML = allInventory.map(item => {
+    const id = String(item.id);
+    const savedChange = inventoryChanges.get(id);
 
-      <td>
-        <select
-          class="inventory-adjustment-type"
-          data-inventory-id="${escapeHTML(item.id)}"
-          aria-label="Adjustment type"
-        >
-          <option value="add">Add (+)</option>
-          <option value="subtract">Subtract (-)</option>
-        </select>
-      </td>
+    const quantity = savedChange
+      ? savedChange.quantity
+      : Number(item.quantity || 0);
 
-      <td>
-        <input
-          type="number"
-          min="1"
-          step="1"
-          value="1"
-          class="inventory-adjustment-input"
-          data-inventory-id="${escapeHTML(item.id)}"
-          aria-label="Quantity to adjust"
-        >
-      </td>
+    const changed = !!savedChange;
 
-      <td>
-        <button
-          type="button"
-          class="inventory-save-button"
-          data-inventory-id="${escapeHTML(item.id)}"
-        >
-          Save
-        </button>
-      </td>
-    </tr>
-  `).join("");
+    return `
+      <tr
+        data-inventory-id="${escapeHTML(id)}"
+        class="${changed ? "inventory-row-changed" : ""}"
+      >
+        <td>${escapeHTML(item.item_type)}</td>
+
+        <td>${escapeHTML(item.color || "—")}</td>
+
+        <td>
+          <div class="inventory-quantity-control">
+
+            <button
+              type="button"
+              class="inventory-quantity-minus"
+              data-inventory-id="${escapeHTML(id)}"
+              aria-label="Decrease stock"
+            >−</button>
+
+            <input
+              type="number"
+              min="0"
+              step="1"
+              value="${escapeHTML(quantity)}"
+              class="inventory-quantity-input"
+              data-inventory-id="${escapeHTML(id)}"
+              aria-label="Inventory quantity"
+            >
+
+            <button
+              type="button"
+              class="inventory-quantity-plus"
+              data-inventory-id="${escapeHTML(id)}"
+              aria-label="Increase stock"
+            >+</button>
+
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("");
+
+  updateInventorySaveButton();
 }
 
-async function saveInventoryAdjustment(itemId, button) {
+function updateInventoryQuantity(itemId, newValue) {
   const item = allInventory.find(
     record => String(record.id) === String(itemId)
   );
 
-  if (!item) {
-    showMessage("Inventory record not found. Please refresh.", true);
-    return;
-  }
+  if (!item) return;
 
-  const input = document.querySelector(
-    `.inventory-adjustment-input[data-inventory-id="${CSS.escape(String(itemId))}"]`
-  );
+  const id = String(itemId);
+  const originalQuantity = Number(item.quantity || 0);
 
-  const typeSelect = document.querySelector(
-    `.inventory-adjustment-type[data-inventory-id="${CSS.escape(String(itemId))}"]`
-  );
+  if (
+    newValue === "" ||
+    !Number.isInteger(Number(newValue)) ||
+    Number(newValue) < 0
+  ) {
+    inventoryChanges.set(id, {
+      originalQuantity,
+      quantity: newValue,
+      invalid: true
+    });
 
-  if (!input || !typeSelect) return;
-
-  const adjustment = Number(input.value);
-  const currentQuantity = Number(item.quantity || 0);
-  const adjustmentType = typeSelect.value;
-
-  if (!Number.isInteger(adjustment) || adjustment < 1) {
-    showMessage("Enter a whole number greater than zero.", true);
-    input.focus();
-    return;
-  }
-
-  if (!["add", "subtract"].includes(adjustmentType)) {
-    showMessage("Please select Add or Subtract.", true);
-    return;
-  }
-
-  const newQuantity = adjustmentType === "add"
-    ? currentQuantity + adjustment
-    : currentQuantity - adjustment;
-
-  if (newQuantity < 0) {
-    showMessage(
-      `Insufficient stock. Current stock is only ${currentQuantity}.`,
-      true
+    const row = document.querySelector(
+      `tr[data-inventory-id="${CSS.escape(id)}"]`
     );
-    input.focus();
+
+    if (row) {
+      row.classList.add("inventory-row-changed");
+    }
+
+    updateInventorySaveButton();
     return;
+  }
+
+  const quantity = Number(newValue);
+
+  if (quantity === originalQuantity) {
+    inventoryChanges.delete(id);
+  } else {
+    inventoryChanges.set(id, {
+      originalQuantity,
+      quantity,
+      invalid: false
+    });
+  }
+
+  const row = document.querySelector(
+    `tr[data-inventory-id="${CSS.escape(id)}"]`
+  );
+
+  if (row) {
+    row.classList.toggle(
+      "inventory-row-changed",
+      inventoryChanges.has(id)
+    );
+  }
+
+  updateInventorySaveButton();
+}
+
+// Minus and plus button controls.
+$("inventory-table-body").addEventListener("click", event => {
+  const minus = event.target.closest(".inventory-quantity-minus");
+  const plus = event.target.closest(".inventory-quantity-plus");
+
+  if (!minus && !plus) return;
+
+  if (inventorySaving) return;
+
+  const button = minus || plus;
+  const itemId = button.dataset.inventoryId;
+
+  const input = $("inventory-table-body").querySelector(
+    `.inventory-quantity-input[data-inventory-id="${CSS.escape(String(itemId))}"]`
+  );
+
+  if (!input) return;
+
+  let current = Number(input.value);
+
+  if (!Number.isInteger(current) || current < 0) {
+    current = 0;
+  }
+
+  const next = Math.max(
+    0,
+    current + (plus ? 1 : -1)
+  );
+
+  input.value = next;
+
+  updateInventoryQuantity(itemId, next);
+});
+
+// Allow direct typing of stock quantities.
+$("inventory-table-body").addEventListener("input", event => {
+  const input = event.target.closest(".inventory-quantity-input");
+
+  if (!input || inventorySaving) return;
+
+  updateInventoryQuantity(
+    input.dataset.inventoryId,
+    input.value
+  );
+});
+
+// Save all inventory changes together.
+$("inventory-save-all").addEventListener("click", async () => {
+  if (inventorySaving || inventoryChanges.size === 0) return;
+
+  const changes = Array.from(inventoryChanges.entries());
+
+  // Validate every changed item before saving anything.
+  for (const [id, change] of changes) {
+    if (
+      change.invalid ||
+      change.quantity === "" ||
+      !Number.isInteger(Number(change.quantity)) ||
+      Number(change.quantity) < 0
+    ) {
+      showMessage(
+        "Please enter a valid whole-number quantity of zero or higher for every changed item.",
+        true
+      );
+
+      document.querySelector(
+        `.inventory-quantity-input[data-inventory-id="${CSS.escape(id)}"]`
+      )?.focus();
+
+      return;
+    }
   }
 
   const confirmed = confirm(
-    `${adjustmentType === "add" ? "Add" : "Subtract"} ${adjustment} ` +
-    `from ${item.item_type} (${item.color || "No color"})?\n\n` +
-    `Current stock: ${currentQuantity}\n` +
-    `New stock: ${newQuantity}`
+    `Save changes to ${changes.length} inventory item(s)?`
   );
 
   if (!confirmed) return;
 
-  button.disabled = true;
-  button.textContent = "Saving...";
-  input.disabled = true;
-  typeSelect.disabled = true;
+  inventorySaving = true;
+  updateInventorySaveButton();
+
+  const button = $("inventory-save-all");
+  const failedItems = [];
+
+  let savedCount = 0;
 
   try {
-    const { data, error } = await db
+    for (const [id, change] of changes) {
+      const item = allInventory.find(
+        record => String(record.id) === String(id)
+      );
+
+      if (!item) {
+        failedItems.push(`Inventory record ${id} not found`);
+        continue;
+      }
+
+      const { data, error } = await db
+        .from("inventory")
+        .update({
+          quantity: Number(change.quantity),
+          updated_at: new Date().toISOString()
+        })
+        .eq("id", item.id)
+        .eq("quantity", Number(change.originalQuantity))
+        .select("id")
+        .maybeSingle();
+
+      if (error) {
+        console.error("Inventory save error:", error);
+
+        failedItems.push(
+          `${item.item_type} (${item.color || "No color"}): ${error.message}`
+        );
+
+        continue;
+      }
+
+      if (!data) {
+        failedItems.push(
+          `${item.item_type} (${item.color || "No color"}): stock changed elsewhere`
+        );
+
+        continue;
+      }
+
+      item.quantity = Number(change.quantity);
+
+      inventoryChanges.delete(id);
+
+      savedCount++;
+    }
+
+    // Refresh saved stock while preserving any failed changes.
+    const { data: refreshedInventory, error: refreshError } = await db
       .from("inventory")
-      .update({
-        quantity: newQuantity,
-        updated_at: new Date().toISOString()
-      })
-      .eq("id", itemId)
-      .eq("quantity", currentQuantity)
-      .select("id")
-      .maybeSingle();
+      .select("*")
+      .order("item_type")
+      .order("color");
 
-    if (error) throw error;
+    if (refreshError) {
+      console.error("Inventory refresh error:", refreshError);
+    } else if (refreshedInventory) {
+      allInventory = refreshedInventory;
+    }
 
-    if (!data) {
+    renderInventory();
+
+    if (failedItems.length) {
       showMessage(
-        "Stock changed elsewhere. Refreshing inventory; please try again.",
+        `${savedCount} item(s) saved. ${failedItems.length} item(s) could not be saved. Their changes remain on screen so you can retry.`,
         true
       );
 
-      await loadInventory();
-      return;
+      console.warn("Inventory items not saved:", failedItems);
+
+    } else {
+      showMessage(
+        `Successfully saved ${savedCount} inventory item(s)!`,
+        false
+      );
     }
 
-    showMessage(
-      `Stock updated successfully! ${currentQuantity} → ${newQuantity}`,
-      false
-    );
-
-    await loadInventory();
-
   } catch (error) {
-    console.error("Inventory adjustment error:", error);
+    console.error("Inventory save-all error:", error);
 
     showMessage(
-      "Could not update stock: " + error.message,
+      "An error occurred while saving inventory: " + error.message,
       true
     );
 
   } finally {
-    button.disabled = false;
-    button.textContent = "Save";
-    input.disabled = false;
-    typeSelect.disabled = false;
+    inventorySaving = false;
+    updateInventorySaveButton();
   }
-}
-
-$("inventory-table-body").addEventListener("click", async event => {
-  const button = event.target.closest(".inventory-save-button");
-  if (!button || button.disabled) return;
-
-  await saveInventoryAdjustment(
-    button.dataset.inventoryId,
-    button
-  );
-});
-
-$("inventory-table-body").addEventListener("keydown", async event => {
-  if (event.key !== "Enter") return;
-
-  const input = event.target.closest(".inventory-adjustment-input");
-  if (!input) return;
-
-  event.preventDefault();
-
-  const itemId = input.dataset.inventoryId;
-
-  const button = document.querySelector(
-    `.inventory-save-button[data-inventory-id="${CSS.escape(String(itemId))}"]`
-  );
-
-  if (!button || button.disabled) return;
-
-  await saveInventoryAdjustment(itemId, button);
 });
 
 // ==========================================
