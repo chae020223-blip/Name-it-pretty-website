@@ -1,6 +1,7 @@
 
 (() => {
   const cfg = window.NAME_IT_PRETTY_CONFIG || {};
+
   const configured = !!(
     cfg.supabaseUrl &&
     cfg.supabaseAnonKey &&
@@ -8,7 +9,10 @@
   );
 
   const client = configured
-    ? window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey)
+    ? window.supabase.createClient(
+        cfg.supabaseUrl,
+        cfg.supabaseAnonKey
+      )
     : null;
 
   const WHATSAPP_NUMBER = "639498120250";
@@ -22,7 +26,11 @@
   const products = [
     { id: "wallet", name: "Customized Wallet", price: 75 },
     { id: "wallet_spray", name: "Wallet + Alcohol Spray", price: 120 },
-    { id: "keychain_spray", name: "Personalized Keychain + Alcohol Spray", price: 100 },
+    {
+      id: "keychain_spray",
+      name: "Personalized Keychain + Alcohol Spray",
+      price: 100
+    },
     { id: "keychain", name: "Personalized Keychain", price: 55 }
   ];
 
@@ -73,7 +81,9 @@
 
     grid.innerHTML = products.map(p => `
       <article class="product-card">
-        <div class="product-image">${escapeHtml(p.name)}</div>
+        <div class="product-image">
+          ${escapeHtml(p.name)}
+        </div>
 
         <div class="product-info">
           <h3>${escapeHtml(p.name)}</h3>
@@ -140,6 +150,8 @@
     });
 
     renderProducts();
+
+    if (!itemsHost) return;
 
     itemsHost.querySelectorAll(".order-item").forEach(div => {
       const colorFields = [
@@ -400,26 +412,17 @@
       const sprayColor =
         div.querySelector(".spray-color").value;
 
-      if (
-        product.id.includes("wallet") &&
-        !walletColor
-      ) {
+      if (product.id.includes("wallet") && !walletColor) {
         msg.textContent = "Please choose a wallet color.";
         return;
       }
 
-      if (
-        product.id.includes("keychain") &&
-        !keychainColor
-      ) {
+      if (product.id.includes("keychain") && !keychainColor) {
         msg.textContent = "Please choose a keychain color.";
         return;
       }
 
-      if (
-        product.id.includes("spray") &&
-        !sprayColor
-      ) {
+      if (product.id.includes("spray") && !sprayColor) {
         msg.textContent = "Please choose an alcohol spray color.";
         return;
       }
@@ -611,169 +614,5 @@
         </div>
       `;
     });
-  }
-
-  // ADMIN DASHBOARD
-  const loginForm = document.getElementById("login-form");
-  const adminPanel = document.getElementById("admin-panel");
-  const adminMsg = document.getElementById("admin-message");
-  const adminOrders = document.getElementById("admin-orders");
-
-  const statuses = [
-    "Pending",
-    "Confirmed",
-    "Processing",
-    "Completed",
-    "Cancelled"
-  ];
-
-  async function loadAdmin() {
-    if (!client) return;
-
-    const { data: { user } } = await client.auth.getUser();
-
-    if (!user) {
-      adminPanel.hidden = true;
-      loginForm.hidden = false;
-      return;
-    }
-
-    const { data: admins, error: adminError } = await client
-      .from("shop_admins")
-      .select("user_id")
-      .eq("user_id", user.id);
-
-    if (adminError || !admins?.length) {
-      await client.auth.signOut();
-
-      adminMsg.textContent =
-        "This account is not authorized as a shop admin.";
-
-      return;
-    }
-
-    loginForm.hidden = true;
-    adminPanel.hidden = false;
-
-    document.getElementById("admin-email").textContent = user.email;
-
-    const { data: orders, error } = await client
-      .from("orders")
-      .select("*")
-      .order("created_at", { ascending: false })
-      .limit(30);
-
-    if (error) {
-      adminOrders.textContent =
-        "Unable to load orders: " + error.message;
-
-      return;
-    }
-
-    if (!orders || !orders.length) {
-      adminOrders.textContent = "No orders yet.";
-      return;
-    }
-
-    adminOrders.innerHTML = orders.map(order => `
-      <div class="admin-order">
-        <strong>${escapeHtml(order.customer_name)}</strong>
-        — ${money(order.total)}
-
-        <p>
-          <strong>Tracking:</strong>
-          ${escapeHtml(order.order_number || "Not available")}
-        </p>
-
-        <p>
-          ${escapeHtml(order.phone)} ·
-          ${escapeHtml(order.payment_method)}
-        </p>
-
-        <p class="small-note">
-          ${new Date(order.created_at).toLocaleString()}
-        </p>
-
-        <p><strong>Order status:</strong></p>
-
-        <select class="admin-status"
-          data-order-id="${escapeHtml(order.id)}">
-
-          ${statuses.map(status => `
-            <option value="${status}"
-              ${order.status === status ? "selected" : ""}>
-              ${status}
-            </option>
-          `).join("")}
-
-        </select>
-
-        <pre>${escapeHtml(JSON.stringify(order.items, null, 2))}</pre>
-      </div>
-    `).join("");
-
-    adminOrders.querySelectorAll(".admin-status").forEach(select => {
-      select.addEventListener("change", async () => {
-        const orderId = select.dataset.orderId;
-        const newStatus = select.value;
-
-        select.disabled = true;
-        adminMsg.textContent = "Updating order status...";
-
-        const { error: updateError } = await client
-          .from("orders")
-          .update({ status: newStatus })
-          .eq("id", orderId);
-
-        select.disabled = false;
-
-        if (updateError) {
-          adminMsg.textContent =
-            "Could not update status: " + updateError.message;
-
-          return;
-        }
-
-        adminMsg.textContent =
-          "Order status updated to " + newStatus + ".";
-
-        await loadAdmin();
-      });
-    });
-  }
-
-  loginForm.addEventListener("submit", async e => {
-    e.preventDefault();
-
-    if (!client) {
-      adminMsg.textContent =
-        "Please configure Supabase in config.js first.";
-
-      return;
-    }
-
-    const form = new FormData(loginForm);
-
-    const { error } = await client.auth.signInWithPassword({
-      email: form.get("email"),
-      password: form.get("password")
-    });
-
-    adminMsg.textContent = error ? error.message : "";
-
-    if (!error) await loadAdmin();
-  });
-
-  document.getElementById("logout").onclick = async () => {
-    if (client) await client.auth.signOut();
-
-    await loadAdmin();
-  };
-
-  if (!configured) {
-    adminMsg.textContent =
-      "Supabase is not connected. Please check config.js.";
-  } else {
-    loadAdmin();
   }
 })();
