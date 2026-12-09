@@ -162,8 +162,6 @@
     `).join("");
   }
 
-  let rowId = 0;
-
   function options(colors, group) {
     const stockGroup = group.toLowerCase();
 
@@ -249,18 +247,29 @@
     });
   }
 
+  // AUTOMATIC PRODUCT NUMBERING
+  function renumberItems() {
+    if (!itemsHost) return;
+
+    itemsHost.querySelectorAll(".order-item").forEach((div, index) => {
+      const heading = div.querySelector(".order-item-head strong");
+
+      if (heading) {
+        heading.textContent = `Product ${index + 1}`;
+      }
+    });
+  }
+
   function addItem() {
     if (!itemsHost || !products.length) return;
 
-    const id = ++rowId;
     const div = document.createElement("div");
 
     div.className = "order-item";
-    div.dataset.row = id;
 
     div.innerHTML = `
       <div class="order-item-head">
-        <strong>Product ${id}</strong>
+        <strong></strong>
         <button type="button" class="outline-button remove-item">
           Remove
         </button>
@@ -318,8 +327,11 @@
 
     itemsHost.appendChild(div);
 
+    renumberItems();
+
     div.querySelector(".remove-item").onclick = () => {
       div.remove();
+      renumberItems();
       calcTotal();
     };
 
