@@ -5,12 +5,96 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard | Name it Pretty</title>
-
   <link rel="stylesheet" href="styles.css">
-
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="admin.js?v=login-fix-20261210"></script>
+  <script defer src="admin.js?v=inventory-stepper-20261210"></script>
+
+  <style>
+    .inventory-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin: 18px 0;
+    }
+
+    .inventory-save-all {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border: 0;
+      border-radius: 12px;
+      background: #e9a3bd;
+      color: #fff;
+      cursor: pointer;
+      transition: .2s;
+    }
+
+    .inventory-save-all:hover {
+      background: #d982a5;
+    }
+
+    .inventory-save-all:disabled {
+      opacity: .45;
+      cursor: not-allowed;
+    }
+
+    .inventory-save-all svg {
+      width: 22px;
+      height: 22px;
+    }
+
+    .inventory-quantity-control {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-width: 150px;
+    }
+
+    .inventory-quantity-control button {
+      width: 34px;
+      height: 34px;
+      border: 1px solid #e5c2d0;
+      border-radius: 9px;
+      background: #fff4f8;
+      color: #9d5271;
+      font-size: 21px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .inventory-quantity-control button:hover {
+      background: #f9e1eb;
+    }
+
+    .inventory-quantity-control input {
+      width: 58px;
+      height: 36px;
+      text-align: center;
+      border: 1px solid #e5c2d0;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+
+    .inventory-quantity-control input:focus {
+      outline: 2px solid #e9a3bd;
+      border-color: #d982a5;
+    }
+
+    .inventory-row-changed {
+      background: #fff8fb;
+    }
+
+    .inventory-save-hint {
+      font-size: 13px;
+      color: #8b6575;
+    }
+  </style>
 </head>
 
 <body class="admin-body">
@@ -23,35 +107,20 @@
 
       <form id="admin-login-form">
         <label for="admin-email">Email Address</label>
-        <input
-          type="email"
-          id="admin-email"
-          name="email"
+        <input type="email" id="admin-email" name="email"
           placeholder="Enter your admin email"
-          autocomplete="username"
-          required
-        >
+          autocomplete="username" required>
 
         <label for="admin-password">Password</label>
-        <input
-          type="password"
-          id="admin-password"
-          name="password"
+        <input type="password" id="admin-password" name="password"
           placeholder="Enter your password"
-          autocomplete="current-password"
-          required
-        >
+          autocomplete="current-password" required>
 
-        <button type="submit" class="admin-primary-button">
-          Log In
-        </button>
-
+        <button type="submit" class="admin-primary-button">Log In</button>
         <p id="admin-login-message" class="admin-message" aria-live="polite"></p>
       </form>
 
-      <a href="index.html" class="admin-back-link">
-        ← Back to Shop
-      </a>
+      <a href="index.html" class="admin-back-link">← Back to Shop</a>
     </div>
   </section>
 
@@ -59,9 +128,7 @@
   <section id="admin-dashboard" hidden>
     <div class="admin-layout">
 
-      <!-- SIDEBAR -->
       <aside class="admin-sidebar">
-
         <div class="admin-sidebar-brand">
           <h2>Name it Pretty</h2>
           <p>Admin Panel</p>
@@ -77,13 +144,9 @@
           <button data-section="settings" type="button">Settings</button>
         </nav>
 
-        <button id="admin-logout" class="admin-logout-button" type="button">
-          Log Out
-        </button>
-
+        <button id="admin-logout" class="admin-logout-button" type="button">Log Out</button>
       </aside>
 
-      <!-- MAIN CONTENT -->
       <main class="admin-main">
 
         <header class="admin-topbar">
@@ -98,58 +161,33 @@
 
         <!-- OVERVIEW -->
         <section id="section-overview" class="admin-section">
-
           <div class="admin-stats">
-            <div class="admin-stat-card">
-              <p>Total Orders</p>
-              <h2 id="stat-total-orders">0</h2>
-            </div>
-
-            <div class="admin-stat-card">
-              <p>Pending Orders</p>
-              <h2 id="stat-pending-orders">0</h2>
-            </div>
-
-            <div class="admin-stat-card">
-              <p>Completed Orders</p>
-              <h2 id="stat-completed-orders">0</h2>
-            </div>
-
-            <div class="admin-stat-card">
-              <p>Total Sales</p>
-              <h2 id="stat-total-sales">₱0.00</h2>
-            </div>
+            <div class="admin-stat-card"><p>Total Orders</p><h2 id="stat-total-orders">0</h2></div>
+            <div class="admin-stat-card"><p>Pending Orders</p><h2 id="stat-pending-orders">0</h2></div>
+            <div class="admin-stat-card"><p>Completed Orders</p><h2 id="stat-completed-orders">0</h2></div>
+            <div class="admin-stat-card"><p>Total Sales</p><h2 id="stat-total-sales">₱0.00</h2></div>
           </div>
 
           <div class="admin-content-card">
             <h2>Recent Orders</h2>
-            <div id="recent-orders">
-              <p>Loading orders...</p>
-            </div>
+            <div id="recent-orders"><p>Loading orders...</p></div>
           </div>
 
           <div class="admin-content-card">
             <h2>Upcoming Order Deadlines</h2>
             <p>Orders customers have requested for upcoming dates.</p>
-            <div id="overview-order-deadlines">
-              <p>Loading deadlines...</p>
-            </div>
+            <div id="overview-order-deadlines"><p>Loading deadlines...</p></div>
           </div>
-
         </section>
 
         <!-- ORDERS -->
         <section id="section-orders" class="admin-section" hidden>
-
           <div class="admin-content-card">
             <h2>Manage Orders</h2>
 
             <div class="admin-filters">
-              <input
-                type="search"
-                id="order-search"
-                placeholder="Search customer or order number..."
-              >
+              <input type="search" id="order-search"
+                placeholder="Search customer or order number...">
 
               <select id="order-status-filter">
                 <option value="All">All Statuses</option>
@@ -165,158 +203,110 @@
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>Order No.</th>
-                    <th>Customer</th>
-                    <th>Order Date</th>
-                    <th>Needed By</th>
-                    <th>Total</th>
-                    <th>Status</th>
+                    <th>Order No.</th><th>Customer</th><th>Order Date</th>
+                    <th>Needed By</th><th>Total</th><th>Status</th>
                   </tr>
                 </thead>
-
                 <tbody id="orders-table-body">
-                  <tr>
-                    <td colspan="6">Loading orders...</td>
-                  </tr>
+                  <tr><td colspan="6">Loading orders...</td></tr>
                 </tbody>
               </table>
             </div>
 
             <div class="admin-content-card">
               <h3>Order Details</h3>
-              <p>
-                Select an order to view its customer details,
-                requested date, product colors, and personalization names.
-              </p>
-              <div id="order-details">
-                <p>Select an order to view details.</p>
-              </div>
+              <p>Select an order to view its customer details, requested date, product colors, and personalization names.</p>
+              <div id="order-details"><p>Select an order to view details.</p></div>
             </div>
           </div>
-
         </section>
 
         <!-- INVENTORY -->
         <section id="section-inventory" class="admin-section" hidden>
-
           <div class="admin-content-card">
-            <h2>Inventory Management</h2>
+            <div class="inventory-toolbar">
+              <div>
+                <h2>Inventory Management</h2>
+                <p>Adjust your available stock using the minus and plus buttons, or type a quantity directly.</p>
+                <p class="inventory-save-hint">Changes are not saved until you press the Save icon.</p>
+              </div>
 
-            <p>
-              Manage your available stocks. Select whether you want
-              to add or subtract stock, enter the quantity, then press
-              Enter to save.
-            </p>
-
-            <p class="admin-message">
-              Tip: Enter a positive number only. The system will
-              calculate the updated stock for you.
-            </p>
+              <button
+                type="button"
+                id="inventory-save-all"
+                class="inventory-save-all"
+                aria-label="Save all inventory changes"
+                title="Save all changes"
+                disabled
+              >
+                <svg viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round"
+                  aria-hidden="true">
+                  <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/>
+                  <path d="M17 21v-8H7v8"/>
+                  <path d="M7 3v5h8"/>
+                </svg>
+              </button>
+            </div>
 
             <div class="admin-table-wrapper">
               <table class="admin-table">
-
                 <thead>
                   <tr>
                     <th>Item</th>
                     <th>Color</th>
-                    <th>Current Stock</th>
-                    <th>Adjustment</th>
                     <th>Quantity</th>
-                    <th>Action</th>
                   </tr>
                 </thead>
-
                 <tbody id="inventory-table-body">
-                  <tr>
-                    <td colspan="6">Loading inventory...</td>
-                  </tr>
+                  <tr><td colspan="3">Loading inventory...</td></tr>
                 </tbody>
-
               </table>
             </div>
-
           </div>
-
         </section>
 
         <!-- PRODUCTS -->
         <section id="section-products" class="admin-section" hidden>
-
           <div class="admin-content-card">
             <h2>Product Management</h2>
-
-            <p>
-              Update your product photos, names, descriptions,
-              prices, and availability.
-            </p>
-
+            <p>Update your product photos, names, descriptions, prices, and availability.</p>
             <p id="products-message" class="admin-message" aria-live="polite"></p>
-
             <div id="products-management-content">
               <h3>Your Products</h3>
-              <div id="admin-products-list">
-                <p>Loading products...</p>
-              </div>
+              <div id="admin-products-list"><p>Loading products...</p></div>
             </div>
           </div>
 
-          <!-- PRODUCT EDITOR -->
           <div class="admin-content-card" id="product-editor-card">
-
             <h2 id="product-editor-title">Edit Product</h2>
-
             <form id="product-form">
-
               <input type="hidden" id="product-id" name="product_id">
 
               <label for="product-name">Product Name</label>
-              <input
-                type="text"
-                id="product-name"
-                name="name"
-                placeholder="Enter product name"
-                maxlength="150"
-                required
-              >
+              <input type="text" id="product-name" name="name"
+                placeholder="Enter product name" maxlength="150" required>
 
               <label for="product-description">Product Description</label>
-              <textarea
-                id="product-description"
-                name="description"
-                rows="4"
-                placeholder="Write a short product description..."
-              ></textarea>
+              <textarea id="product-description" name="description"
+                rows="4" placeholder="Write a short product description..."></textarea>
 
               <label for="product-price">Product Price (₱)</label>
-              <input
-                type="number"
-                id="product-price"
-                name="price"
-                min="0"
-                step="0.01"
-                placeholder="Enter price"
-                required
-              >
+              <input type="number" id="product-price" name="price"
+                min="0" step="0.01" placeholder="Enter price" required>
 
               <div class="product-image-editor">
                 <label>Product Photo</label>
-
                 <div id="product-image-preview" class="product-image-preview">
                   <span>No product photo selected</span>
                 </div>
 
                 <label for="product-image-file">Choose Photo from Your Device</label>
-                <input
-                  type="file"
-                  id="product-image-file"
-                  accept="image/jpeg,image/png,image/webp"
-                >
+                <input type="file" id="product-image-file"
+                  accept="image/jpeg,image/png,image/webp">
 
-                <small>
-                  Accepted formats: JPG, PNG, or WEBP.
-                  Choose a clear product photo.
-                </small>
+                <small>Accepted formats: JPG, PNG, or WEBP. Choose a clear product photo.</small>
               </div>
 
               <label class="product-active-control">
@@ -325,97 +315,44 @@
               </label>
 
               <div class="admin-form-actions">
-                <button
-                  type="submit"
-                  id="save-product-button"
-                  class="admin-primary-button"
-                >
-                  Save Product
-                </button>
-
-                <button type="button" id="cancel-product-edit" class="outline-button">
-                  Cancel
-                </button>
+                <button type="submit" id="save-product-button" class="admin-primary-button">Save Product</button>
+                <button type="button" id="cancel-product-edit" class="outline-button">Cancel</button>
               </div>
-
             </form>
           </div>
-
         </section>
 
         <!-- CALENDAR & EVENTS -->
         <section id="section-calendar" class="admin-section" hidden>
-
           <div class="admin-content-card">
             <h2>Calendar &amp; Event Planner</h2>
-
-            <p>
-              Manage customer order deadlines, preparation schedules,
-              meetups, bazaars, and other business events.
-            </p>
-
+            <p>Manage customer order deadlines, preparation schedules, meetups, bazaars, and other business events.</p>
             <div class="admin-stats">
-              <div class="admin-stat-card">
-                <p>Upcoming Order Deadlines</p>
-                <h2 id="calendar-order-count">0</h2>
-              </div>
-
-              <div class="admin-stat-card">
-                <p>Upcoming Events</p>
-                <h2 id="calendar-event-count">0</h2>
-              </div>
-
-              <div class="admin-stat-card">
-                <p>Urgent Orders</p>
-                <h2 id="calendar-urgent-count">0</h2>
-              </div>
+              <div class="admin-stat-card"><p>Upcoming Order Deadlines</p><h2 id="calendar-order-count">0</h2></div>
+              <div class="admin-stat-card"><p>Upcoming Events</p><h2 id="calendar-event-count">0</h2></div>
+              <div class="admin-stat-card"><p>Urgent Orders</p><h2 id="calendar-urgent-count">0</h2></div>
             </div>
           </div>
 
-          <!-- CUSTOMER ORDER DEADLINES -->
           <div class="admin-content-card">
             <h2>Customer Order Deadlines</h2>
-
-            <p>
-              Monitor requested dates and prioritize orders
-              that need preparation soon.
-            </p>
-
+            <p>Monitor requested dates and prioritize orders that need preparation soon.</p>
             <div class="admin-filters">
-              <label>
-                View deadlines from
-                <input type="date" id="calendar-order-start">
-              </label>
-
-              <label>
-                Until
-                <input type="date" id="calendar-order-end">
-              </label>
+              <label>View deadlines from <input type="date" id="calendar-order-start"></label>
+              <label>Until <input type="date" id="calendar-order-end"></label>
             </div>
-
-            <div id="calendar-order-deadlines">
-              <p>Loading customer order deadlines...</p>
-            </div>
+            <div id="calendar-order-deadlines"><p>Loading customer order deadlines...</p></div>
           </div>
 
-          <!-- ADD BUSINESS EVENT -->
           <div class="admin-content-card">
             <h2>Add Business Event</h2>
-
             <p id="calendar-event-message" class="admin-message" aria-live="polite"></p>
-
             <form id="calendar-event-form">
-
               <input type="hidden" id="calendar-event-id">
 
               <label for="calendar-event-title">Event Name</label>
-              <input
-                type="text"
-                id="calendar-event-title"
-                maxlength="150"
-                placeholder="Example: Christmas Bazaar"
-                required
-              >
+              <input type="text" id="calendar-event-title" maxlength="150"
+                placeholder="Example: Christmas Bazaar" required>
 
               <label for="calendar-event-date">Event Date</label>
               <input type="date" id="calendar-event-date" required>
@@ -434,33 +371,18 @@
               </select>
 
               <label for="calendar-event-notes">Notes / Preparation Checklist</label>
-              <textarea
-                id="calendar-event-notes"
-                rows="4"
-                placeholder="What needs to be prepared?"
-              ></textarea>
+              <textarea id="calendar-event-notes" rows="4"
+                placeholder="What needs to be prepared?"></textarea>
 
               <div class="admin-form-actions">
-                <button
-                  type="submit"
-                  id="calendar-event-save"
-                  class="admin-primary-button"
-                >
-                  Save Event
-                </button>
-
-                <button type="button" id="calendar-event-cancel" class="outline-button">
-                  Clear Form
-                </button>
+                <button type="submit" id="calendar-event-save" class="admin-primary-button">Save Event</button>
+                <button type="button" id="calendar-event-cancel" class="outline-button">Clear Form</button>
               </div>
-
             </form>
           </div>
 
-          <!-- EVENT LIST -->
           <div class="admin-content-card">
             <h2>My Business Events</h2>
-
             <div class="admin-filters">
               <select id="calendar-event-filter">
                 <option value="All">All Events</option>
@@ -474,90 +396,46 @@
               <table class="admin-table">
                 <thead>
                   <tr>
-                    <th>Event</th>
-                    <th>Date</th>
-                    <th>Time</th>
-                    <th>Preparation Deadline</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    <th>Event</th><th>Date</th><th>Time</th>
+                    <th>Preparation Deadline</th><th>Status</th><th>Actions</th>
                   </tr>
                 </thead>
-
                 <tbody id="calendar-events-table">
-                  <tr>
-                    <td colspan="6">Loading events...</td>
-                  </tr>
+                  <tr><td colspan="6">Loading events...</td></tr>
                 </tbody>
               </table>
             </div>
           </div>
-
         </section>
 
         <!-- REPORTS -->
         <section id="section-reports" class="admin-section" hidden>
-
           <div class="admin-stats">
-            <div class="admin-stat-card">
-              <p>Total Orders</p>
-              <h2 id="report-total-orders">0</h2>
-            </div>
-
-            <div class="admin-stat-card">
-              <p>Total Sales</p>
-              <h2 id="report-total-sales">₱0.00</h2>
-            </div>
-
-            <div class="admin-stat-card">
-              <p>Cancelled Orders</p>
-              <h2 id="report-cancelled-orders">0</h2>
-            </div>
-
-            <div class="admin-stat-card">
-              <p>This Month's Sales</p>
-              <h2 id="report-month-sales">₱0.00</h2>
-            </div>
+            <div class="admin-stat-card"><p>Total Orders</p><h2 id="report-total-orders">0</h2></div>
+            <div class="admin-stat-card"><p>Total Sales</p><h2 id="report-total-sales">₱0.00</h2></div>
+            <div class="admin-stat-card"><p>Cancelled Orders</p><h2 id="report-cancelled-orders">0</h2></div>
+            <div class="admin-stat-card"><p>This Month's Sales</p><h2 id="report-month-sales">₱0.00</h2></div>
           </div>
-
           <div class="admin-content-card">
             <h2>Monthly Sales Report</h2>
-            <div id="reports-table-body">
-              <p>Sales information will appear here.</p>
-            </div>
+            <div id="reports-table-body"><p>Sales information will appear here.</p></div>
           </div>
-
         </section>
 
         <!-- SETTINGS -->
         <section id="section-settings" class="admin-section" hidden>
-
           <div class="admin-content-card">
             <h2>Shop Settings</h2>
-
             <p><strong>Shop Name:</strong> Name it Pretty</p>
             <p><strong>Currency:</strong> Philippine Peso (₱)</p>
-
-            <p>
-              <strong>Admin Account:</strong>
-              <span id="settings-admin-email">Not logged in</span>
-            </p>
-
-            <p>
-              Your dashboard uses the same secure Supabase account
-              and admin authorization as your existing shop system.
-            </p>
-
-            <p>
-              Account email and password management will use Supabase
-              Auth's secure account update and recovery process.
-            </p>
+            <p><strong>Admin Account:</strong> <span id="settings-admin-email">Not logged in</span></p>
+            <p>Your dashboard uses the same secure Supabase account and admin authorization as your existing shop system.</p>
+            <p>Account email and password management will use Supabase Auth's secure account update and recovery process.</p>
           </div>
-
         </section>
 
       </main>
     </div>
   </section>
-
 </body>
 </html>
