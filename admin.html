@@ -5,10 +5,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Admin Dashboard | Name it Pretty</title>
+
   <link rel="stylesheet" href="styles.css">
+
+  <!-- Supabase Configuration -->
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="admin.js?v=calendar-deadlines-names"></script>
+
+  <!-- IMPORTANT: defer waits until HTML is fully parsed -->
+  <script defer src="admin.js?v=login-fix-20261209"></script>
 </head>
 
 <body class="admin-body">
@@ -26,6 +31,7 @@
           id="admin-email"
           name="email"
           placeholder="Enter your admin email"
+          autocomplete="username"
           required
         >
 
@@ -35,6 +41,7 @@
           id="admin-password"
           name="password"
           placeholder="Enter your password"
+          autocomplete="current-password"
           required
         >
 
@@ -42,7 +49,7 @@
           Log In
         </button>
 
-        <p id="admin-login-message" class="admin-message"></p>
+        <p id="admin-login-message" class="admin-message" aria-live="polite"></p>
       </form>
 
       <a href="index.html" class="admin-back-link">
@@ -57,6 +64,7 @@
 
       <!-- SIDEBAR -->
       <aside class="admin-sidebar">
+
         <div class="admin-sidebar-brand">
           <h2>Name it Pretty</h2>
           <p>Admin Panel</p>
@@ -92,9 +100,14 @@
           </button>
         </nav>
 
-        <button id="admin-logout" class="admin-logout-button" type="button">
+        <button
+          id="admin-logout"
+          class="admin-logout-button"
+          type="button"
+        >
           Log Out
         </button>
+
       </aside>
 
       <!-- MAIN CONTENT -->
@@ -105,13 +118,15 @@
             <h1 id="admin-page-title">Overview</h1>
             <p>Welcome to your shop dashboard!</p>
           </div>
+
           <span id="admin-user-email"></span>
         </header>
 
-        <p id="admin-message" class="admin-message"></p>
+        <p id="admin-message" class="admin-message" aria-live="polite"></p>
 
         <!-- OVERVIEW -->
         <section id="section-overview" class="admin-section">
+
           <div class="admin-stats">
 
             <div class="admin-stat-card">
@@ -138,6 +153,7 @@
 
           <div class="admin-content-card">
             <h2>Recent Orders</h2>
+
             <div id="recent-orders">
               <p>Loading orders...</p>
             </div>
@@ -145,19 +161,26 @@
 
           <div class="admin-content-card">
             <h2>Upcoming Order Deadlines</h2>
-            <p>Orders customers have requested for upcoming dates.</p>
+
+            <p>
+              Orders customers have requested for upcoming dates.
+            </p>
+
             <div id="overview-order-deadlines">
               <p>Loading deadlines...</p>
             </div>
           </div>
+
         </section>
 
         <!-- ORDERS -->
         <section id="section-orders" class="admin-section" hidden>
+
           <div class="admin-content-card">
             <h2>Manage Orders</h2>
 
             <div class="admin-filters">
+
               <input
                 type="search"
                 id="order-search"
@@ -172,10 +195,12 @@
                 <option value="Completed">Completed</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
+
             </div>
 
             <div class="admin-table-wrapper">
               <table class="admin-table">
+
                 <thead>
                   <tr>
                     <th>Order No.</th>
@@ -192,27 +217,40 @@
                     <td colspan="6">Loading orders...</td>
                   </tr>
                 </tbody>
+
               </table>
             </div>
 
             <div class="admin-content-card">
               <h3>Order Details</h3>
-              <p>Select an order to view its customer details, requested date, product colors, and personalization names.</p>
+
+              <p>
+                Select an order to view its customer details,
+                requested date, product colors, and personalization names.
+              </p>
+
               <div id="order-details">
                 <p>Select an order to view details.</p>
               </div>
             </div>
+
           </div>
+
         </section>
 
         <!-- INVENTORY -->
         <section id="section-inventory" class="admin-section" hidden>
+
           <div class="admin-content-card">
             <h2>Inventory Management</h2>
-            <p>View your available stocks and update quantities.</p>
+
+            <p>
+              View your available stocks and update quantities.
+            </p>
 
             <div class="admin-table-wrapper">
               <table class="admin-table">
+
                 <thead>
                   <tr>
                     <th>Item</th>
@@ -228,34 +266,49 @@
                     <td colspan="5">Loading inventory...</td>
                   </tr>
                 </tbody>
+
               </table>
             </div>
+
           </div>
+
         </section>
 
         <!-- PRODUCTS -->
         <section id="section-products" class="admin-section" hidden>
 
           <div class="admin-content-card">
+
             <h2>Product Management</h2>
+
             <p>
-              Update your product photos, names, descriptions, prices,
-              and availability.
+              Update your product photos, names, descriptions,
+              prices, and availability.
             </p>
 
-            <p id="products-message" class="admin-message"></p>
+            <p
+              id="products-message"
+              class="admin-message"
+              aria-live="polite"
+            ></p>
 
             <div id="products-management-content">
+
               <h3>Your Products</h3>
 
               <div id="admin-products-list">
                 <p>Loading products...</p>
               </div>
+
             </div>
+
           </div>
 
           <!-- PRODUCT EDITOR -->
-          <div class="admin-content-card" id="product-editor-card">
+          <div
+            class="admin-content-card"
+            id="product-editor-card"
+          >
 
             <h2 id="product-editor-title">Edit Product</h2>
 
@@ -267,7 +320,10 @@
                 name="product_id"
               >
 
-              <label for="product-name">Product Name</label>
+              <label for="product-name">
+                Product Name
+              </label>
+
               <input
                 type="text"
                 id="product-name"
@@ -277,7 +333,10 @@
                 required
               >
 
-              <label for="product-description">Product Description</label>
+              <label for="product-description">
+                Product Description
+              </label>
+
               <textarea
                 id="product-description"
                 name="description"
@@ -285,7 +344,10 @@
                 placeholder="Write a short product description..."
               ></textarea>
 
-              <label for="product-price">Product Price (₱)</label>
+              <label for="product-price">
+                Product Price (₱)
+              </label>
+
               <input
                 type="number"
                 id="product-price"
@@ -297,6 +359,7 @@
               >
 
               <div class="product-image-editor">
+
                 <label>Product Photo</label>
 
                 <div
@@ -320,18 +383,23 @@
                   Accepted formats: JPG, PNG, or WEBP.
                   Choose a clear product photo.
                 </small>
+
               </div>
 
               <label class="product-active-control">
+
                 <input
                   type="checkbox"
                   id="product-active"
                   checked
                 >
+
                 Show this product in the customer shop
+
               </label>
 
               <div class="admin-form-actions">
+
                 <button
                   type="submit"
                   id="save-product-button"
@@ -347,9 +415,11 @@
                 >
                   Cancel
                 </button>
+
               </div>
 
             </form>
+
           </div>
 
         </section>
@@ -358,6 +428,7 @@
         <section id="section-calendar" class="admin-section" hidden>
 
           <div class="admin-content-card">
+
             <h2>Calendar &amp; Event Planner</h2>
 
             <p>
@@ -366,6 +437,7 @@
             </p>
 
             <div class="admin-stats">
+
               <div class="admin-stat-card">
                 <p>Upcoming Order Deadlines</p>
                 <h2 id="calendar-order-count">0</h2>
@@ -380,39 +452,59 @@
                 <p>Urgent Orders</p>
                 <h2 id="calendar-urgent-count">0</h2>
               </div>
+
             </div>
+
           </div>
 
           <!-- CUSTOMER ORDER DEADLINES -->
           <div class="admin-content-card">
+
             <h2>Customer Order Deadlines</h2>
+
             <p>
-              Monitor requested dates and prioritize orders that need
-              preparation soon.
+              Monitor requested dates and prioritize orders
+              that need preparation soon.
             </p>
 
             <div class="admin-filters">
+
               <label>
                 View deadlines from
-                <input type="date" id="calendar-order-start">
+
+                <input
+                  type="date"
+                  id="calendar-order-start"
+                >
               </label>
 
               <label>
                 Until
-                <input type="date" id="calendar-order-end">
+
+                <input
+                  type="date"
+                  id="calendar-order-end"
+                >
               </label>
+
             </div>
 
             <div id="calendar-order-deadlines">
               <p>Loading customer order deadlines...</p>
             </div>
+
           </div>
 
           <!-- ADD BUSINESS EVENT -->
           <div class="admin-content-card">
+
             <h2>Add Business Event</h2>
 
-            <p id="calendar-event-message" class="admin-message"></p>
+            <p
+              id="calendar-event-message"
+              class="admin-message"
+              aria-live="polite"
+            ></p>
 
             <form id="calendar-event-form">
 
@@ -482,6 +574,7 @@
               ></textarea>
 
               <div class="admin-form-actions">
+
                 <button
                   type="submit"
                   id="calendar-event-save"
@@ -497,26 +590,33 @@
                 >
                   Clear Form
                 </button>
+
               </div>
 
             </form>
+
           </div>
 
           <!-- EVENT LIST -->
           <div class="admin-content-card">
+
             <h2>My Business Events</h2>
 
             <div class="admin-filters">
+
               <select id="calendar-event-filter">
                 <option value="All">All Events</option>
                 <option value="Upcoming">Upcoming</option>
                 <option value="Preparing">Preparing</option>
                 <option value="Done">Done</option>
               </select>
+
             </div>
 
             <div class="admin-table-wrapper">
+
               <table class="admin-table">
+
                 <thead>
                   <tr>
                     <th>Event</th>
@@ -533,14 +633,18 @@
                     <td colspan="6">Loading events...</td>
                   </tr>
                 </tbody>
+
               </table>
+
             </div>
+
           </div>
 
         </section>
 
         <!-- REPORTS -->
         <section id="section-reports" class="admin-section" hidden>
+
           <div class="admin-stats">
 
             <div class="admin-stat-card">
@@ -566,20 +670,33 @@
           </div>
 
           <div class="admin-content-card">
+
             <h2>Monthly Sales Report</h2>
+
             <div id="reports-table-body">
               <p>Sales information will appear here.</p>
             </div>
+
           </div>
+
         </section>
 
         <!-- SETTINGS -->
         <section id="section-settings" class="admin-section" hidden>
+
           <div class="admin-content-card">
+
             <h2>Shop Settings</h2>
 
-            <p><strong>Shop Name:</strong> Name it Pretty</p>
-            <p><strong>Currency:</strong> Philippine Peso (₱)</p>
+            <p>
+              <strong>Shop Name:</strong>
+              Name it Pretty
+            </p>
+
+            <p>
+              <strong>Currency:</strong>
+              Philippine Peso (₱)
+            </p>
 
             <p>
               <strong>Admin Account:</strong>
@@ -595,10 +712,13 @@
               Account email and password management will use Supabase
               Auth's secure account update and recovery process.
             </p>
+
           </div>
+
         </section>
 
       </main>
+
     </div>
   </section>
 
