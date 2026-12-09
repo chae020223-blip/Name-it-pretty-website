@@ -427,7 +427,7 @@
 
     const instruction = document.createElement("p");
     instruction.textContent =
-      "Copy your order details, then paste them into our Facebook Messenger chat.";
+      "Step 1: Copy your order details. Step 2: Open Messenger and paste the details into our chat.";
 
     const copyButton = document.createElement("button");
     copyButton.type = "button";
@@ -439,11 +439,8 @@
         await navigator.clipboard.writeText(message);
         copyButton.textContent = "Copied! ✓";
       } catch (error) {
-        const textarea = document.createElement("textarea");
-        textarea.value = message;
-        textarea.style.position = "fixed";
-        textarea.style.opacity = "0";
-        document.body.appendChild(textarea);
+        const textarea = document.getElementById("order-message-text");
+        textarea.focus();
         textarea.select();
 
         try {
@@ -454,8 +451,6 @@
           instruction.textContent =
             "Please select and copy the order details below.";
         }
-
-        textarea.remove();
       }
     };
 
@@ -467,6 +462,7 @@
     messengerLink.textContent = "Open Facebook Messenger";
 
     const messageBox = document.createElement("textarea");
+    messageBox.id = "order-message-text";
     messageBox.readOnly = true;
     messageBox.value = message;
     messageBox.rows = 10;
@@ -483,6 +479,11 @@
       messengerLink,
       messageBox
     );
+
+    container.scrollIntoView({
+      behavior: "smooth",
+      block: "center"
+    });
   }
 
   // CUSTOMER ORDER SUBMISSION
@@ -587,9 +588,7 @@
         total
       };
 
-      // Open Messenger in a new tab after the order is saved.
-      const messengerTab = window.open("about:blank", "_blank");
-
+      // NO AUTOMATIC TAB OR MESSENGER REDIRECT
       submitButton.disabled = true;
       msg.textContent = "Submitting your order...";
 
@@ -599,22 +598,16 @@
         });
 
         if (error) {
-          if (messengerTab) messengerTab.close();
-
           msg.textContent =
             "Could not submit order: " + error.message;
-
           return;
         }
 
         const savedOrder = data?.[0];
 
         if (!savedOrder) {
-          if (messengerTab) messengerTab.close();
-
           msg.textContent =
             "Order was not confirmed. Please try again.";
-
           return;
         }
 
@@ -626,10 +619,6 @@
 
         showMessengerOptions(orderMessage, orderNumber);
 
-        if (messengerTab) {
-          messengerTab.location.href = MESSENGER_URL;
-        }
-
         formElement.reset();
         itemsHost.innerHTML = "";
 
@@ -639,8 +628,6 @@
         await loadInventory();
 
       } catch (error) {
-        if (messengerTab) messengerTab.close();
-
         msg.textContent = "Something went wrong: " + error.message;
 
       } finally {
