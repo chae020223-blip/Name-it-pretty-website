@@ -1,0 +1,166 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+
+  <title>Name it Pretty ♡</title>
+
+  <meta name="description" content="Personalized gifts and pretty little things from Name it Pretty.">
+
+  <link rel="stylesheet" href="styles.css">
+
+  <script src="config.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="app.js"></script>
+</head>
+
+<body>
+  <header class="site-header">
+    <a class="brand" href="#home">
+      Name it Pretty <span>♡</span>
+    </a>
+
+    <nav>
+      <a href="#shop">Shop</a>
+      <a href="#order">Place Order</a>
+      <a href="#admin">Admin</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" id="home">
+      <p class="eyebrow">PERSONALIZED GIFTS &amp; PRETTY LITTLE THINGS</p>
+
+      <h1>A little gift,<br>made just for you.</h1>
+
+      <p>Choose your favorite, add a personal touch, and place your order.</p>
+
+      <a class="primary-link" href="#shop">Shop our gifts</a>
+    </section>
+
+    <section id="shop" class="section">
+      <div class="section-heading">
+        <p class="eyebrow">MADE WITH LOVE</p>
+        <h2>Our Pretty Finds</h2>
+        <p>Pick your colors — numbers show how many are left in each color.</p>
+      </div>
+
+      <div id="product-grid" class="product-grid">
+        <p class="muted">Loading products…</p>
+      </div>
+    </section>
+
+    <section id="order" class="section order-section">
+      <div class="section-heading">
+        <p class="eyebrow">LET'S MAKE IT PERSONAL</p>
+        <h2>Place your order</h2>
+        <p>Fill in your details. We will contact you to confirm your order.</p>
+      </div>
+
+      <form id="order-form" class="order-card">
+        <label>
+          Full name
+          <input name="customer_name" required placeholder="Your full name">
+        </label>
+
+        <label>
+          Mobile number
+          <input name="phone" required inputmode="tel" placeholder="09XXXXXXXXX">
+        </label>
+
+        <label>
+          Delivery address
+          <textarea name="address" rows="2" placeholder="Your complete address"></textarea>
+        </label>
+
+        <div id="order-items" class="order-items"></div>
+
+        <button type="button" class="outline-button" id="add-item">
+          ＋ Add another product
+        </button>
+
+        <label>
+          Additional notes
+          <textarea name="notes" rows="2" placeholder="Name to customize, design requests, etc."></textarea>
+        </label>
+
+        <label>
+          Payment method
+          <select name="payment_method" required>
+            <option value="">Choose payment method</option>
+            <option>GCash</option>
+            <option>GoTyme</option>
+            <option>Cash on Delivery</option>
+          </select>
+        </label>
+
+        <label>
+          GCash / GoTyme reference number (if paid)
+          <input name="reference" placeholder="Optional — you may send proof via Messenger">
+        </label>
+
+        <div class="total-line">
+          <span>Estimated total</span>
+          <strong id="order-total">₱0.00</strong>
+        </div>
+
+        <p class="small-note">
+          Delivery fees are not included. Your order is subject to confirmation and stock availability.
+        </p>
+
+        <button class="primary-button" type="submit">Submit order</button>
+
+        <p id="order-message" class="message" aria-live="polite"></p>
+      </form>
+    </section>
+
+    <section id="admin" class="section admin-section">
+      <div class="section-heading">
+        <p class="eyebrow">SHOP OWNER ACCESS</p>
+        <h2>Admin</h2>
+        <p>Sign in to manage products and view customer orders.</p>
+      </div>
+
+      <div class="order-card admin-card">
+        <form id="login-form">
+          <label>
+            Email
+            <input name="email" type="email" required placeholder="Admin email">
+          </label>
+
+          <label>
+            Password
+            <input name="password" type="password" required placeholder="Password">
+          </label>
+
+          <button class="primary-button" type="submit">Log in</button>
+        </form>
+
+        <div id="admin-panel" hidden>
+          <div class="admin-top">
+            <strong id="admin-email"></strong>
+            <button id="logout" class="outline-button" type="button">Log out</button>
+          </div>
+
+          <h3>Recent orders</h3>
+
+          <div id="admin-orders" class="admin-orders">
+            No orders loaded.
+          </div>
+
+          <p class="small-note">
+            Product and stock editing can be managed in the Supabase Table Editor.
+            Only approved admin accounts should be granted access.
+          </p>
+        </div>
+
+        <p id="admin-message" class="message" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer>Made with love ♡ Name it Pretty</footer>
+</body>
+</html>
