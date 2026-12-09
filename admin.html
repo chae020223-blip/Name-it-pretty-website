@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="admin.js" defer></script>
+  <script src="admin.js?v=calendar-deadlines-names"></script>
 </head>
 
 <body class="admin-body">
@@ -66,18 +66,27 @@
           <button class="active" data-section="overview" type="button">
             Overview
           </button>
+
           <button data-section="orders" type="button">
             Orders
           </button>
+
           <button data-section="inventory" type="button">
             Inventory
           </button>
+
           <button data-section="products" type="button">
             Products
           </button>
+
+          <button data-section="calendar" type="button">
+            Calendar &amp; Events
+          </button>
+
           <button data-section="reports" type="button">
             Reports
           </button>
+
           <button data-section="settings" type="button">
             Settings
           </button>
@@ -133,6 +142,14 @@
               <p>Loading orders...</p>
             </div>
           </div>
+
+          <div class="admin-content-card">
+            <h2>Upcoming Order Deadlines</h2>
+            <p>Orders customers have requested for upcoming dates.</p>
+            <div id="overview-order-deadlines">
+              <p>Loading deadlines...</p>
+            </div>
+          </div>
         </section>
 
         <!-- ORDERS -->
@@ -163,17 +180,27 @@
                   <tr>
                     <th>Order No.</th>
                     <th>Customer</th>
-                    <th>Date</th>
+                    <th>Order Date</th>
+                    <th>Needed By</th>
                     <th>Total</th>
                     <th>Status</th>
                   </tr>
                 </thead>
+
                 <tbody id="orders-table-body">
                   <tr>
-                    <td colspan="5">Loading orders...</td>
+                    <td colspan="6">Loading orders...</td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+
+            <div class="admin-content-card">
+              <h3>Order Details</h3>
+              <p>Select an order to view its customer details, requested date, product colors, and personalization names.</p>
+              <div id="order-details">
+                <p>Select an order to view details.</p>
+              </div>
             </div>
           </div>
         </section>
@@ -195,6 +222,7 @@
                     <th>Action</th>
                   </tr>
                 </thead>
+
                 <tbody id="inventory-table-body">
                   <tr>
                     <td colspan="5">Loading inventory...</td>
@@ -217,15 +245,12 @@
 
             <p id="products-message" class="admin-message"></p>
 
-            <!-- PRODUCT LIST -->
             <div id="products-management-content">
-
               <h3>Your Products</h3>
 
               <div id="admin-products-list">
                 <p>Loading products...</p>
               </div>
-
             </div>
           </div>
 
@@ -329,6 +354,191 @@
 
         </section>
 
+        <!-- CALENDAR & EVENTS -->
+        <section id="section-calendar" class="admin-section" hidden>
+
+          <div class="admin-content-card">
+            <h2>Calendar &amp; Event Planner</h2>
+
+            <p>
+              Manage customer order deadlines, preparation schedules,
+              meetups, bazaars, and other business events.
+            </p>
+
+            <div class="admin-stats">
+              <div class="admin-stat-card">
+                <p>Upcoming Order Deadlines</p>
+                <h2 id="calendar-order-count">0</h2>
+              </div>
+
+              <div class="admin-stat-card">
+                <p>Upcoming Events</p>
+                <h2 id="calendar-event-count">0</h2>
+              </div>
+
+              <div class="admin-stat-card">
+                <p>Urgent Orders</p>
+                <h2 id="calendar-urgent-count">0</h2>
+              </div>
+            </div>
+          </div>
+
+          <!-- CUSTOMER ORDER DEADLINES -->
+          <div class="admin-content-card">
+            <h2>Customer Order Deadlines</h2>
+            <p>
+              Monitor requested dates and prioritize orders that need
+              preparation soon.
+            </p>
+
+            <div class="admin-filters">
+              <label>
+                View deadlines from
+                <input type="date" id="calendar-order-start">
+              </label>
+
+              <label>
+                Until
+                <input type="date" id="calendar-order-end">
+              </label>
+            </div>
+
+            <div id="calendar-order-deadlines">
+              <p>Loading customer order deadlines...</p>
+            </div>
+          </div>
+
+          <!-- ADD BUSINESS EVENT -->
+          <div class="admin-content-card">
+            <h2>Add Business Event</h2>
+
+            <p id="calendar-event-message" class="admin-message"></p>
+
+            <form id="calendar-event-form">
+
+              <input
+                type="hidden"
+                id="calendar-event-id"
+              >
+
+              <label for="calendar-event-title">
+                Event Name
+              </label>
+
+              <input
+                type="text"
+                id="calendar-event-title"
+                maxlength="150"
+                placeholder="Example: Christmas Bazaar"
+                required
+              >
+
+              <label for="calendar-event-date">
+                Event Date
+              </label>
+
+              <input
+                type="date"
+                id="calendar-event-date"
+                required
+              >
+
+              <label for="calendar-event-time">
+                Event Time (Optional)
+              </label>
+
+              <input
+                type="time"
+                id="calendar-event-time"
+              >
+
+              <label for="calendar-event-preparation-date">
+                Preparation Deadline
+              </label>
+
+              <input
+                type="date"
+                id="calendar-event-preparation-date"
+              >
+
+              <label for="calendar-event-status">
+                Status
+              </label>
+
+              <select id="calendar-event-status" required>
+                <option value="Upcoming">Upcoming</option>
+                <option value="Preparing">Preparing</option>
+                <option value="Done">Done</option>
+              </select>
+
+              <label for="calendar-event-notes">
+                Notes / Preparation Checklist
+              </label>
+
+              <textarea
+                id="calendar-event-notes"
+                rows="4"
+                placeholder="What needs to be prepared?"
+              ></textarea>
+
+              <div class="admin-form-actions">
+                <button
+                  type="submit"
+                  id="calendar-event-save"
+                  class="admin-primary-button"
+                >
+                  Save Event
+                </button>
+
+                <button
+                  type="button"
+                  id="calendar-event-cancel"
+                  class="outline-button"
+                >
+                  Clear Form
+                </button>
+              </div>
+
+            </form>
+          </div>
+
+          <!-- EVENT LIST -->
+          <div class="admin-content-card">
+            <h2>My Business Events</h2>
+
+            <div class="admin-filters">
+              <select id="calendar-event-filter">
+                <option value="All">All Events</option>
+                <option value="Upcoming">Upcoming</option>
+                <option value="Preparing">Preparing</option>
+                <option value="Done">Done</option>
+              </select>
+            </div>
+
+            <div class="admin-table-wrapper">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>Event</th>
+                    <th>Date</th>
+                    <th>Time</th>
+                    <th>Preparation Deadline</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody id="calendar-events-table">
+                  <tr>
+                    <td colspan="6">Loading events...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </section>
+
         <!-- REPORTS -->
         <section id="section-reports" class="admin-section" hidden>
           <div class="admin-stats">
@@ -370,6 +580,7 @@
 
             <p><strong>Shop Name:</strong> Name it Pretty</p>
             <p><strong>Currency:</strong> Philippine Peso (₱)</p>
+
             <p>
               <strong>Admin Account:</strong>
               <span id="settings-admin-email">Not logged in</span>
@@ -378,6 +589,11 @@
             <p>
               Your dashboard uses the same secure Supabase account
               and admin authorization as your existing shop system.
+            </p>
+
+            <p>
+              Account email and password management will use Supabase
+              Auth's secure account update and recovery process.
             </p>
           </div>
         </section>
