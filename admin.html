@@ -8,12 +8,9 @@
 
   <link rel="stylesheet" href="styles.css">
 
-  <!-- Supabase Configuration -->
   <script src="config.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-
-  <!-- IMPORTANT: defer waits until HTML is fully parsed -->
-  <script defer src="admin.js?v=login-fix-20261209"></script>
+  <script defer src="admin.js?v=inventory-adjustment-20261209"></script>
 </head>
 
 <body class="admin-body">
@@ -71,40 +68,16 @@
         </div>
 
         <nav class="admin-nav">
-          <button class="active" data-section="overview" type="button">
-            Overview
-          </button>
-
-          <button data-section="orders" type="button">
-            Orders
-          </button>
-
-          <button data-section="inventory" type="button">
-            Inventory
-          </button>
-
-          <button data-section="products" type="button">
-            Products
-          </button>
-
-          <button data-section="calendar" type="button">
-            Calendar &amp; Events
-          </button>
-
-          <button data-section="reports" type="button">
-            Reports
-          </button>
-
-          <button data-section="settings" type="button">
-            Settings
-          </button>
+          <button class="active" data-section="overview" type="button">Overview</button>
+          <button data-section="orders" type="button">Orders</button>
+          <button data-section="inventory" type="button">Inventory</button>
+          <button data-section="products" type="button">Products</button>
+          <button data-section="calendar" type="button">Calendar &amp; Events</button>
+          <button data-section="reports" type="button">Reports</button>
+          <button data-section="settings" type="button">Settings</button>
         </nav>
 
-        <button
-          id="admin-logout"
-          class="admin-logout-button"
-          type="button"
-        >
+        <button id="admin-logout" class="admin-logout-button" type="button">
           Log Out
         </button>
 
@@ -118,7 +91,6 @@
             <h1 id="admin-page-title">Overview</h1>
             <p>Welcome to your shop dashboard!</p>
           </div>
-
           <span id="admin-user-email"></span>
         </header>
 
@@ -128,7 +100,6 @@
         <section id="section-overview" class="admin-section">
 
           <div class="admin-stats">
-
             <div class="admin-stat-card">
               <p>Total Orders</p>
               <h2 id="stat-total-orders">0</h2>
@@ -148,12 +119,10 @@
               <p>Total Sales</p>
               <h2 id="stat-total-sales">₱0.00</h2>
             </div>
-
           </div>
 
           <div class="admin-content-card">
             <h2>Recent Orders</h2>
-
             <div id="recent-orders">
               <p>Loading orders...</p>
             </div>
@@ -161,11 +130,7 @@
 
           <div class="admin-content-card">
             <h2>Upcoming Order Deadlines</h2>
-
-            <p>
-              Orders customers have requested for upcoming dates.
-            </p>
-
+            <p>Orders customers have requested for upcoming dates.</p>
             <div id="overview-order-deadlines">
               <p>Loading deadlines...</p>
             </div>
@@ -180,7 +145,6 @@
             <h2>Manage Orders</h2>
 
             <div class="admin-filters">
-
               <input
                 type="search"
                 id="order-search"
@@ -195,12 +159,10 @@
                 <option value="Completed">Completed</option>
                 <option value="Cancelled">Cancelled</option>
               </select>
-
             </div>
 
             <div class="admin-table-wrapper">
               <table class="admin-table">
-
                 <thead>
                   <tr>
                     <th>Order No.</th>
@@ -217,23 +179,19 @@
                     <td colspan="6">Loading orders...</td>
                   </tr>
                 </tbody>
-
               </table>
             </div>
 
             <div class="admin-content-card">
               <h3>Order Details</h3>
-
               <p>
                 Select an order to view its customer details,
                 requested date, product colors, and personalization names.
               </p>
-
               <div id="order-details">
                 <p>Select an order to view details.</p>
               </div>
             </div>
-
           </div>
 
         </section>
@@ -245,7 +203,14 @@
             <h2>Inventory Management</h2>
 
             <p>
-              View your available stocks and update quantities.
+              Manage your available stocks. Select whether you want
+              to add or subtract stock, enter the quantity, then press
+              Enter to save.
+            </p>
+
+            <p class="admin-message">
+              Tip: Enter a positive number only. The system will
+              calculate the updated stock for you.
             </p>
 
             <div class="admin-table-wrapper">
@@ -256,14 +221,15 @@
                     <th>Item</th>
                     <th>Color</th>
                     <th>Current Stock</th>
-                    <th>New Quantity</th>
+                    <th>Adjustment</th>
+                    <th>Quantity</th>
                     <th>Action</th>
                   </tr>
                 </thead>
 
                 <tbody id="inventory-table-body">
                   <tr>
-                    <td colspan="5">Loading inventory...</td>
+                    <td colspan="6">Loading inventory...</td>
                   </tr>
                 </tbody>
 
@@ -278,7 +244,6 @@
         <section id="section-products" class="admin-section" hidden>
 
           <div class="admin-content-card">
-
             <h2>Product Management</h2>
 
             <p>
@@ -286,44 +251,26 @@
               prices, and availability.
             </p>
 
-            <p
-              id="products-message"
-              class="admin-message"
-              aria-live="polite"
-            ></p>
+            <p id="products-message" class="admin-message" aria-live="polite"></p>
 
             <div id="products-management-content">
-
               <h3>Your Products</h3>
-
               <div id="admin-products-list">
                 <p>Loading products...</p>
               </div>
-
             </div>
-
           </div>
 
           <!-- PRODUCT EDITOR -->
-          <div
-            class="admin-content-card"
-            id="product-editor-card"
-          >
+          <div class="admin-content-card" id="product-editor-card">
 
             <h2 id="product-editor-title">Edit Product</h2>
 
             <form id="product-form">
 
-              <input
-                type="hidden"
-                id="product-id"
-                name="product_id"
-              >
+              <input type="hidden" id="product-id" name="product_id">
 
-              <label for="product-name">
-                Product Name
-              </label>
-
+              <label for="product-name">Product Name</label>
               <input
                 type="text"
                 id="product-name"
@@ -333,10 +280,7 @@
                 required
               >
 
-              <label for="product-description">
-                Product Description
-              </label>
-
+              <label for="product-description">Product Description</label>
               <textarea
                 id="product-description"
                 name="description"
@@ -344,10 +288,7 @@
                 placeholder="Write a short product description..."
               ></textarea>
 
-              <label for="product-price">
-                Product Price (₱)
-              </label>
-
+              <label for="product-price">Product Price (₱)</label>
               <input
                 type="number"
                 id="product-price"
@@ -359,20 +300,13 @@
               >
 
               <div class="product-image-editor">
-
                 <label>Product Photo</label>
 
-                <div
-                  id="product-image-preview"
-                  class="product-image-preview"
-                >
+                <div id="product-image-preview" class="product-image-preview">
                   <span>No product photo selected</span>
                 </div>
 
-                <label for="product-image-file">
-                  Choose Photo from Your Device
-                </label>
-
+                <label for="product-image-file">Choose Photo from Your Device</label>
                 <input
                   type="file"
                   id="product-image-file"
@@ -383,23 +317,14 @@
                   Accepted formats: JPG, PNG, or WEBP.
                   Choose a clear product photo.
                 </small>
-
               </div>
 
               <label class="product-active-control">
-
-                <input
-                  type="checkbox"
-                  id="product-active"
-                  checked
-                >
-
+                <input type="checkbox" id="product-active" checked>
                 Show this product in the customer shop
-
               </label>
 
               <div class="admin-form-actions">
-
                 <button
                   type="submit"
                   id="save-product-button"
@@ -408,18 +333,12 @@
                   Save Product
                 </button>
 
-                <button
-                  type="button"
-                  id="cancel-product-edit"
-                  class="outline-button"
-                >
+                <button type="button" id="cancel-product-edit" class="outline-button">
                   Cancel
                 </button>
-
               </div>
 
             </form>
-
           </div>
 
         </section>
@@ -428,7 +347,6 @@
         <section id="section-calendar" class="admin-section" hidden>
 
           <div class="admin-content-card">
-
             <h2>Calendar &amp; Event Planner</h2>
 
             <p>
@@ -437,7 +355,6 @@
             </p>
 
             <div class="admin-stats">
-
               <div class="admin-stat-card">
                 <p>Upcoming Order Deadlines</p>
                 <h2 id="calendar-order-count">0</h2>
@@ -452,14 +369,11 @@
                 <p>Urgent Orders</p>
                 <h2 id="calendar-urgent-count">0</h2>
               </div>
-
             </div>
-
           </div>
 
           <!-- CUSTOMER ORDER DEADLINES -->
           <div class="admin-content-card">
-
             <h2>Customer Order Deadlines</h2>
 
             <p>
@@ -468,55 +382,33 @@
             </p>
 
             <div class="admin-filters">
-
               <label>
                 View deadlines from
-
-                <input
-                  type="date"
-                  id="calendar-order-start"
-                >
+                <input type="date" id="calendar-order-start">
               </label>
 
               <label>
                 Until
-
-                <input
-                  type="date"
-                  id="calendar-order-end"
-                >
+                <input type="date" id="calendar-order-end">
               </label>
-
             </div>
 
             <div id="calendar-order-deadlines">
               <p>Loading customer order deadlines...</p>
             </div>
-
           </div>
 
           <!-- ADD BUSINESS EVENT -->
           <div class="admin-content-card">
-
             <h2>Add Business Event</h2>
 
-            <p
-              id="calendar-event-message"
-              class="admin-message"
-              aria-live="polite"
-            ></p>
+            <p id="calendar-event-message" class="admin-message" aria-live="polite"></p>
 
             <form id="calendar-event-form">
 
-              <input
-                type="hidden"
-                id="calendar-event-id"
-              >
+              <input type="hidden" id="calendar-event-id">
 
-              <label for="calendar-event-title">
-                Event Name
-              </label>
-
+              <label for="calendar-event-title">Event Name</label>
               <input
                 type="text"
                 id="calendar-event-title"
@@ -525,48 +417,23 @@
                 required
               >
 
-              <label for="calendar-event-date">
-                Event Date
-              </label>
+              <label for="calendar-event-date">Event Date</label>
+              <input type="date" id="calendar-event-date" required>
 
-              <input
-                type="date"
-                id="calendar-event-date"
-                required
-              >
+              <label for="calendar-event-time">Event Time (Optional)</label>
+              <input type="time" id="calendar-event-time">
 
-              <label for="calendar-event-time">
-                Event Time (Optional)
-              </label>
+              <label for="calendar-event-preparation-date">Preparation Deadline</label>
+              <input type="date" id="calendar-event-preparation-date">
 
-              <input
-                type="time"
-                id="calendar-event-time"
-              >
-
-              <label for="calendar-event-preparation-date">
-                Preparation Deadline
-              </label>
-
-              <input
-                type="date"
-                id="calendar-event-preparation-date"
-              >
-
-              <label for="calendar-event-status">
-                Status
-              </label>
-
+              <label for="calendar-event-status">Status</label>
               <select id="calendar-event-status" required>
                 <option value="Upcoming">Upcoming</option>
                 <option value="Preparing">Preparing</option>
                 <option value="Done">Done</option>
               </select>
 
-              <label for="calendar-event-notes">
-                Notes / Preparation Checklist
-              </label>
-
+              <label for="calendar-event-notes">Notes / Preparation Checklist</label>
               <textarea
                 id="calendar-event-notes"
                 rows="4"
@@ -574,7 +441,6 @@
               ></textarea>
 
               <div class="admin-form-actions">
-
                 <button
                   type="submit"
                   id="calendar-event-save"
@@ -583,40 +449,29 @@
                   Save Event
                 </button>
 
-                <button
-                  type="button"
-                  id="calendar-event-cancel"
-                  class="outline-button"
-                >
+                <button type="button" id="calendar-event-cancel" class="outline-button">
                   Clear Form
                 </button>
-
               </div>
 
             </form>
-
           </div>
 
           <!-- EVENT LIST -->
           <div class="admin-content-card">
-
             <h2>My Business Events</h2>
 
             <div class="admin-filters">
-
               <select id="calendar-event-filter">
                 <option value="All">All Events</option>
                 <option value="Upcoming">Upcoming</option>
                 <option value="Preparing">Preparing</option>
                 <option value="Done">Done</option>
               </select>
-
             </div>
 
             <div class="admin-table-wrapper">
-
               <table class="admin-table">
-
                 <thead>
                   <tr>
                     <th>Event</th>
@@ -633,11 +488,8 @@
                     <td colspan="6">Loading events...</td>
                   </tr>
                 </tbody>
-
               </table>
-
             </div>
-
           </div>
 
         </section>
@@ -646,7 +498,6 @@
         <section id="section-reports" class="admin-section" hidden>
 
           <div class="admin-stats">
-
             <div class="admin-stat-card">
               <p>Total Orders</p>
               <h2 id="report-total-orders">0</h2>
@@ -666,17 +517,13 @@
               <p>This Month's Sales</p>
               <h2 id="report-month-sales">₱0.00</h2>
             </div>
-
           </div>
 
           <div class="admin-content-card">
-
             <h2>Monthly Sales Report</h2>
-
             <div id="reports-table-body">
               <p>Sales information will appear here.</p>
             </div>
-
           </div>
 
         </section>
@@ -685,18 +532,10 @@
         <section id="section-settings" class="admin-section" hidden>
 
           <div class="admin-content-card">
-
             <h2>Shop Settings</h2>
 
-            <p>
-              <strong>Shop Name:</strong>
-              Name it Pretty
-            </p>
-
-            <p>
-              <strong>Currency:</strong>
-              Philippine Peso (₱)
-            </p>
+            <p><strong>Shop Name:</strong> Name it Pretty</p>
+            <p><strong>Currency:</strong> Philippine Peso (₱)</p>
 
             <p>
               <strong>Admin Account:</strong>
@@ -712,13 +551,11 @@
               Account email and password management will use Supabase
               Auth's secure account update and recovery process.
             </p>
-
           </div>
 
         </section>
 
       </main>
-
     </div>
   </section>
 
