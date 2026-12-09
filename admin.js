@@ -1,15 +1,26 @@
 
- // ==========================================
- // NAME IT PRETTY - ADMIN DASHBOARD
- // Orders, Inventory, Products, Reports,
- // Calendar, Events, Order Deadlines
- // ==========================================
+// ==========================================
+// NAME IT PRETTY - ADMIN DASHBOARD
+// Orders, Inventory, Products, Reports,
+// Calendar, Events, Order Deadlines
+// ==========================================
+
+"use strict";
+
+// ==========================================
+// SUPABASE CONFIGURATION
+// ==========================================
 
 const config = window.NAME_IT_PRETTY_CONFIG;
 
 if (!config || !config.supabaseUrl || !config.supabaseAnonKey) {
   alert("Supabase configuration is missing. Please check config.js.");
   throw new Error("Missing Supabase configuration.");
+}
+
+if (!window.supabase) {
+  alert("Supabase library failed to load. Please refresh the page.");
+  throw new Error("Supabase library is unavailable.");
 }
 
 const db = window.supabase.createClient(
@@ -24,7 +35,7 @@ const db = window.supabase.createClient(
   }
 );
 
-const $ = (id) => document.getElementById(id);
+const $ = id => document.getElementById(id);
 
 const STATUSES = [
   "Pending",
@@ -47,13 +58,14 @@ let allEvents = [];
 let selectedImageFile = null;
 let previewObjectUrl = null;
 let dashboardLoading = false;
+let dashboardOpening = false;
 
 // ==========================================
-// HELPER FUNCTIONS
+// GENERAL HELPERS
 // ==========================================
 
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;",
     "<": "&lt;",
     ">": "&gt;",
@@ -115,9 +127,7 @@ function todayString() {
 function daysBetween(dateString) {
   if (!dateString) return null;
 
-  const today = todayString();
-
-  const start = new Date(today + "T00:00:00");
+  const start = new Date(todayString() + "T00:00:00");
   const end = new Date(dateString + "T00:00:00");
 
   return Math.round((end - start) / 86400000);
@@ -148,12 +158,11 @@ function deadlineClass(dateString) {
 
 function isActiveOrder(order) {
   return order.status !== "Cancelled" &&
-         order.status !== "Completed";
+    order.status !== "Completed";
 }
 
 function showMessage(message, isError = false) {
   const element = $("admin-message");
-
   if (!element) return;
 
   element.textContent = message;
@@ -162,7 +171,6 @@ function showMessage(message, isError = false) {
 
 function showLoginMessage(message, isError = true) {
   const element = $("admin-login-message");
-
   if (!element) return;
 
   element.textContent = message;
@@ -171,7 +179,6 @@ function showLoginMessage(message, isError = true) {
 
 function showProductMessage(message, isError = false) {
   const element = $("products-message");
-
   if (!element) return;
 
   element.textContent = message;
@@ -180,7 +187,6 @@ function showProductMessage(message, isError = false) {
 
 function showCalendarMessage(message, isError = false) {
   const element = $("calendar-event-message");
-
   if (!element) return;
 
   element.textContent = message;
@@ -327,6 +333,12 @@ async function checkAdminAccess(user) {
   };
 }
 
+// ==========================================
+// OPEN DASHBOARD
+// IMPORTANT: A DATA-LOADING ERROR MUST NOT
+// AUTOMATICALLY SEND THE ADMIN BACK TO LOGIN.
+// ==========================================
+
 async function openDashboard(user) {
   if (!user?.id) {
     $("admin-dashboard").hidden = true;
@@ -335,15 +347,17 @@ async function openDashboard(user) {
     return;
   }
 
+  if (dashboardOpening) return;
+
+  dashboardOpening = true;
+
   try {
     showLoginMessage("Verifying admin access...", false);
 
     const result = await checkAdminAccess(user);
 
     if (!result.allowed) {
-      console.error("Admin access denied:", result.error);
-
-      await db.auth.signOut();
+      console.error("Admin verification failed:", result.error);
 
       currentUser = null;
 
@@ -354,6 +368,8 @@ async function openDashboard(user) {
       return;
     }
 
+    // Admin has been verified.
+    // Keep the authenticated session and show dashboard.
     currentUser = user;
 
     $("admin-login-screen").hidden = true;
@@ -362,19 +378,27 @@ async function openDashboard(user) {
     $("admin-user-email").textContent = user.email || "";
     $("settings-admin-email").textContent = user.email || "";
 
-    showMessage("Welcome back!");
+    showMessage("Login successful. Loading your dashboard...");
 
+    // Dashboard loading is handled separately.
+    // Errors here will NOT hide the dashboard.
     await loadDashboardData();
 
   } catch (error) {
     console.error("Dashboard opening error:", error);
 
-    $("admin-dashboard").hidden = true;
-    $("admin-login-screen").hidden = false;
+    // Keep the admin logged in.
+    $("admin-login-screen").hidden = true;
+    $("admin-dashboard").hidden = false;
 
-    showLoginMessage(
-      "Dashboard error: " + (error.message || "Please try again.")
+    showMessage(
+      "You are logged in, but the dashboard encountered an error: " +
+      (error.message || "Unknown error."),
+      true
     );
+
+  } finally {
+    dashboardOpening = false;
   }
 }
 
@@ -385,7 +409,7 @@ async function openDashboard(user) {
 $("admin-login-form").addEventListener("submit", async event => {
   event.preventDefault();
 
-  if (dashboardLoading) return;
+  if (dashboardLoading || dashboardOpening) return;
 
   const email = $("admin-email").value.trim();
   const password = $("admin-password").value;
@@ -398,6 +422,7 @@ $("admin-login-form").addEventListener("submit", async event => {
 
   button.disabled = true;
   button.textContent = "Logging in...";
+
   showLoginMessage("Signing in...", false);
 
   try {
@@ -413,7 +438,9 @@ $("admin-login-form").addEventListener("submit", async event => {
     }
 
     if (!data?.user) {
-      showLoginMessage("Login succeeded but no user was returned.");
+      showLoginMessage(
+        "Login succeeded, but no user account was returned."
+      );
       return;
     }
 
@@ -434,23 +461,38 @@ $("admin-login-form").addEventListener("submit", async event => {
 });
 
 $("admin-logout").addEventListener("click", async () => {
+  const button = $("admin-logout");
+
+  button.disabled = true;
+
   try {
-    await db.auth.signOut();
+    const { error } = await db.auth.signOut();
+
+    if (error) {
+      console.error("Logout error:", error);
+      showMessage("Logout error: " + error.message, true);
+      return;
+    }
+
+    currentUser = null;
+    allOrders = [];
+    allInventory = [];
+    allProducts = [];
+    allEvents = [];
+
+    $("admin-dashboard").hidden = true;
+    $("admin-login-screen").hidden = false;
+    $("admin-password").value = "";
+
+    showLoginMessage("You have been logged out.", false);
+
   } catch (error) {
     console.error("Logout error:", error);
+    showMessage("Could not log out: " + error.message, true);
+
+  } finally {
+    button.disabled = false;
   }
-
-  currentUser = null;
-  allOrders = [];
-  allInventory = [];
-  allProducts = [];
-  allEvents = [];
-
-  $("admin-dashboard").hidden = true;
-  $("admin-login-screen").hidden = false;
-  $("admin-password").value = "";
-
-  showLoginMessage("You have been logged out.", false);
 });
 
 // ==========================================
@@ -465,7 +507,11 @@ async function checkExistingSession() {
 
     if (error) {
       console.error("Session check error:", error);
-      showLoginMessage("Session error: " + error.message);
+
+      showLoginMessage(
+        "Session error: " + error.message
+      );
+
       return;
     }
 
@@ -474,6 +520,7 @@ async function checkExistingSession() {
     } else {
       $("admin-dashboard").hidden = true;
       $("admin-login-screen").hidden = false;
+
       showLoginMessage("Please log in to continue.", false);
     }
 
@@ -484,7 +531,8 @@ async function checkExistingSession() {
     $("admin-login-screen").hidden = false;
 
     showLoginMessage(
-      "Could not restore session: " + (error.message || "Unknown error")
+      "Could not restore session: " +
+      (error.message || "Unknown error.")
     );
   }
 }
@@ -496,19 +544,53 @@ async function checkExistingSession() {
 async function loadDashboardData() {
   showMessage("Loading dashboard...");
 
-  await Promise.all([
-    loadOrders(),
-    loadInventory(),
-    loadProducts(),
-    loadCalendarEvents()
-  ]);
+  const tasks = [
+    ["Orders", loadOrders],
+    ["Inventory", loadInventory],
+    ["Products", loadProducts],
+    ["Calendar events", loadCalendarEvents]
+  ];
 
-  updateOverview();
-  updateReports();
-  renderOrderDeadlines();
-  renderCalendarEvents();
+  const results = await Promise.allSettled(
+    tasks.map(async ([name, loader]) => {
+      await loader();
+      return name;
+    })
+  );
 
-  showMessage("Dashboard updated successfully.");
+  const errors = [];
+
+  results.forEach((result, index) => {
+    if (result.status === "rejected") {
+      console.error(tasks[index][0] + " loading error:", result.reason);
+
+      errors.push(
+        tasks[index][0] + ": " +
+        (result.reason?.message || "Unable to load.")
+      );
+    }
+  });
+
+  try {
+    updateOverview();
+    updateReports();
+    renderOrderDeadlines();
+    renderOverviewDeadlines();
+    renderCalendarEvents();
+  } catch (error) {
+    console.error("Dashboard display error:", error);
+    errors.push("Dashboard display: " + error.message);
+  }
+
+  if (errors.length) {
+    showMessage(
+      "You are logged in, but some dashboard information could not load: " +
+      errors.join(" | "),
+      true
+    );
+  } else {
+    showMessage("Dashboard updated successfully.");
+  }
 }
 
 async function loadOrders() {
@@ -519,14 +601,14 @@ async function loadOrders() {
 
   if (error) {
     showMessage("Unable to load orders: " + error.message, true);
-    return;
+    throw error;
   }
 
   allOrders = data || [];
 
   renderOrders();
   renderRecentOrders();
-  renderOrderDeadlines();
+  renderOverviewDeadlines();
 }
 
 async function loadInventory() {
@@ -538,7 +620,7 @@ async function loadInventory() {
 
   if (error) {
     showMessage("Unable to load inventory: " + error.message, true);
-    return;
+    throw error;
   }
 
   allInventory = data || [];
@@ -575,6 +657,8 @@ function updateOverview() {
 
 function renderRecentOrders() {
   const container = $("recent-orders");
+  if (!container) return;
+
   const recent = allOrders.slice(0, 5);
 
   if (!recent.length) {
@@ -615,19 +699,15 @@ function renderRecentOrders() {
       </table>
     </div>
   `;
-
-  renderOverviewDeadlines();
 }
 
 function renderOverviewDeadlines() {
   const container = $("overview-order-deadlines");
-
   if (!container) return;
 
   const upcoming = allOrders
     .filter(order =>
-      isActiveOrder(order) &&
-      order.requested_date
+      isActiveOrder(order) && order.requested_date
     )
     .sort((a, b) =>
       String(a.requested_date).localeCompare(String(b.requested_date))
@@ -691,9 +771,8 @@ function renderOrders() {
   const tbody = $("orders-table-body");
 
   if (!filtered.length) {
-    tbody.innerHTML = `
-      <tr><td colspan="6">No matching orders found.</td></tr>
-    `;
+    tbody.innerHTML =
+      '<tr><td colspan="6">No matching orders found.</td></tr>';
     return;
   }
 
@@ -758,14 +837,12 @@ $("orders-table-body").addEventListener("click", event => {
 
   const details = $("order-details");
 
-  if (details) {
-    details.innerHTML = getOrderDetailsHTML(order);
+  details.innerHTML = getOrderDetailsHTML(order);
 
-    details.scrollIntoView({
-      behavior: "smooth",
-      block: "center"
-    });
-  }
+  details.scrollIntoView({
+    behavior: "smooth",
+    block: "center"
+  });
 });
 
 $("orders-table-body").addEventListener("change", async event => {
@@ -798,35 +875,44 @@ $("orders-table-body").addEventListener("change", async event => {
 
   select.disabled = true;
 
-  const { error } = await db
-    .from("orders")
-    .update({ status: newStatus })
-    .eq("id", orderId);
+  try {
+    const { error } = await db
+      .from("orders")
+      .update({ status: newStatus })
+      .eq("id", orderId);
 
-  select.disabled = false;
+    if (error) throw error;
 
-  if (error) {
-    showMessage("Could not update order: " + error.message, true);
+    showMessage("Order status updated.");
+    await loadDashboardData();
+
+  } catch (error) {
+    console.error("Order status update error:", error);
+
+    showMessage(
+      "Could not update order: " + error.message,
+      true
+    );
+
     select.value = previousStatus;
-    return;
-  }
 
-  showMessage("Order status updated.");
-  await loadDashboardData();
+  } finally {
+    select.disabled = false;
+  }
 });
 
 // ==========================================
 // INVENTORY MANAGEMENT
 // ADD / SUBTRACT + ENTER TO SAVE
+// NOTE: This uses your existing inventory table.
 // ==========================================
 
 function renderInventory() {
   const tbody = $("inventory-table-body");
 
   if (!allInventory.length) {
-    tbody.innerHTML = `
-      <tr><td colspan="6">No inventory records found.</td></tr>
-    `;
+    tbody.innerHTML =
+      '<tr><td colspan="6">No inventory records found.</td></tr>';
     return;
   }
 
@@ -882,14 +968,12 @@ async function saveInventoryAdjustment(itemId, button) {
     return;
   }
 
-  const selectorId = CSS.escape(String(itemId));
-
   const input = document.querySelector(
-    `.inventory-adjustment-input[data-inventory-id="${selectorId}"]`
+    `.inventory-adjustment-input[data-inventory-id="${CSS.escape(String(itemId))}"]`
   );
 
   const typeSelect = document.querySelector(
-    `.inventory-adjustment-type[data-inventory-id="${selectorId}"]`
+    `.inventory-adjustment-type[data-inventory-id="${CSS.escape(String(itemId))}"]`
   );
 
   if (!input || !typeSelect) return;
@@ -948,7 +1032,7 @@ async function saveInventoryAdjustment(itemId, button) {
       .select("id")
       .maybeSingle();
 
-    if (error) throw new Error(error.message);
+    if (error) throw error;
 
     if (!data) {
       showMessage(
@@ -969,12 +1053,15 @@ async function saveInventoryAdjustment(itemId, button) {
 
   } catch (error) {
     console.error("Inventory adjustment error:", error);
-    showMessage("Could not update stock: " + error.message, true);
+
+    showMessage(
+      "Could not update stock: " + error.message,
+      true
+    );
 
   } finally {
     button.disabled = false;
     button.textContent = "Save";
-
     input.disabled = false;
     typeSelect.disabled = false;
   }
@@ -999,10 +1086,9 @@ $("inventory-table-body").addEventListener("keydown", async event => {
   event.preventDefault();
 
   const itemId = input.dataset.inventoryId;
-  const selectorId = CSS.escape(String(itemId));
 
   const button = document.querySelector(
-    `.inventory-save-button[data-inventory-id="${selectorId}"]`
+    `.inventory-save-button[data-inventory-id="${CSS.escape(String(itemId))}"]`
   );
 
   if (!button || button.disabled) return;
@@ -1031,7 +1117,8 @@ async function loadProducts() {
     );
 
     if (list) list.innerHTML = "<p>Unable to load products.</p>";
-    return;
+
+    throw error;
   }
 
   allProducts = data || [];
@@ -1084,8 +1171,7 @@ function renderProductList() {
 }
 
 function resetProductForm() {
-  const form = $("product-form");
-  if (form) form.reset();
+  $("product-form").reset();
 
   $("product-id").value = "";
   $("product-editor-title").textContent = "Edit Product";
@@ -1308,10 +1394,10 @@ $("product-form").addEventListener("submit", async event => {
       })
       .eq("id", productId);
 
-    if (error) throw new Error(error.message);
+    if (error) throw error;
 
     showProductMessage(
-      "Product updated successfully! Your customer shop will show the updated details.",
+      "Product updated successfully!",
       false
     );
 
@@ -1319,6 +1405,8 @@ $("product-form").addEventListener("submit", async event => {
     await loadProducts();
 
   } catch (error) {
+    console.error("Product save error:", error);
+
     showProductMessage(
       "Could not save product: " + error.message,
       true
@@ -1464,7 +1552,8 @@ async function loadCalendarEvents() {
 
     allEvents = [];
     renderCalendarEvents();
-    return;
+
+    throw error;
   }
 
   allEvents = data || [];
@@ -1508,7 +1597,8 @@ function renderOrderDeadlines() {
   }
 
   if (!orders.length) {
-    container.innerHTML = "<p>No customer order deadlines in this date range.</p>";
+    container.innerHTML =
+      "<p>No customer order deadlines in this date range.</p>";
     return;
   }
 
@@ -1549,8 +1639,15 @@ function renderOrderDeadlines() {
   `;
 }
 
-$("calendar-order-start")?.addEventListener("change", renderOrderDeadlines);
-$("calendar-order-end")?.addEventListener("change", renderOrderDeadlines);
+$("calendar-order-start").addEventListener(
+  "change",
+  renderOrderDeadlines
+);
+
+$("calendar-order-end").addEventListener(
+  "change",
+  renderOrderDeadlines
+);
 
 function resetCalendarEventForm() {
   $("calendar-event-form").reset();
@@ -1559,25 +1656,30 @@ function resetCalendarEventForm() {
   $("calendar-event-save").textContent = "Save Event";
 }
 
-$("calendar-event-cancel")?.addEventListener("click", () => {
+$("calendar-event-cancel").addEventListener("click", () => {
   resetCalendarEventForm();
   showCalendarMessage("Event form cleared.", false);
 });
 
-$("calendar-event-form")?.addEventListener("submit", async event => {
+$("calendar-event-form").addEventListener("submit", async event => {
   event.preventDefault();
 
   const id = $("calendar-event-id").value;
   const title = $("calendar-event-title").value.trim();
   const eventDate = $("calendar-event-date").value;
   const eventTime = $("calendar-event-time").value || null;
+
   const preparationDate =
     $("calendar-event-preparation-date").value || null;
+
   const status = $("calendar-event-status").value;
   const notes = $("calendar-event-notes").value.trim();
 
   if (!title || !eventDate) {
-    showCalendarMessage("Event name and event date are required.", true);
+    showCalendarMessage(
+      "Event name and event date are required.",
+      true
+    );
     return;
   }
 
@@ -1609,37 +1711,42 @@ $("calendar-event-form")?.addEventListener("submit", async event => {
   button.disabled = true;
   button.textContent = "Saving...";
 
-  let result;
+  try {
+    let result;
 
-  if (id) {
-    result = await db
-      .from("shop_calendar_events")
-      .update(payload)
-      .eq("id", id);
-  } else {
-    result = await db
-      .from("shop_calendar_events")
-      .insert(payload);
-  }
+    if (id) {
+      result = await db
+        .from("shop_calendar_events")
+        .update(payload)
+        .eq("id", id);
+    } else {
+      result = await db
+        .from("shop_calendar_events")
+        .insert(payload);
+    }
 
-  button.disabled = false;
-  button.textContent = id ? "Update Event" : "Save Event";
+    if (result.error) throw result.error;
 
-  if (result.error) {
     showCalendarMessage(
-      "Could not save event: " + result.error.message,
+      id ? "Event updated successfully!" : "Event added successfully!",
+      false
+    );
+
+    resetCalendarEventForm();
+    await loadCalendarEvents();
+
+  } catch (error) {
+    console.error("Calendar event save error:", error);
+
+    showCalendarMessage(
+      "Could not save event: " + error.message,
       true
     );
-    return;
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "Save Event";
   }
-
-  showCalendarMessage(
-    id ? "Event updated successfully!" : "Event added successfully!",
-    false
-  );
-
-  resetCalendarEventForm();
-  await loadCalendarEvents();
 });
 
 function editCalendarEvent(id) {
@@ -1653,8 +1760,10 @@ function editCalendarEvent(id) {
   $("calendar-event-title").value = event.title || "";
   $("calendar-event-date").value = event.event_date || "";
   $("calendar-event-time").value = event.event_time || "";
+
   $("calendar-event-preparation-date").value =
     event.preparation_date || "";
+
   $("calendar-event-status").value = event.status || "Upcoming";
   $("calendar-event-notes").value = event.notes || "";
 
@@ -1679,21 +1788,25 @@ async function deleteCalendarEvent(id) {
 
   if (!confirmed) return;
 
-  const { error } = await db
-    .from("shop_calendar_events")
-    .delete()
-    .eq("id", id);
+  try {
+    const { error } = await db
+      .from("shop_calendar_events")
+      .delete()
+      .eq("id", id);
 
-  if (error) {
+    if (error) throw error;
+
+    showCalendarMessage("Event deleted.", false);
+    await loadCalendarEvents();
+
+  } catch (error) {
+    console.error("Calendar event delete error:", error);
+
     showCalendarMessage(
       "Could not delete event: " + error.message,
       true
     );
-    return;
   }
-
-  showCalendarMessage("Event deleted.", false);
-  await loadCalendarEvents();
 }
 
 function renderCalendarEvents() {
@@ -1715,9 +1828,8 @@ function renderCalendarEvents() {
   }
 
   if (!events.length) {
-    tbody.innerHTML = `
-      <tr><td colspan="6">No events found.</td></tr>
-    `;
+    tbody.innerHTML =
+      '<tr><td colspan="6">No events found.</td></tr>';
     return;
   }
 
@@ -1784,9 +1896,12 @@ function renderCalendarEvents() {
   `).join("");
 }
 
-$("calendar-event-filter")?.addEventListener("change", renderCalendarEvents);
+$("calendar-event-filter").addEventListener(
+  "change",
+  renderCalendarEvents
+);
 
-$("calendar-events-table")?.addEventListener("click", async event => {
+$("calendar-events-table").addEventListener("click", async event => {
   const editButton = event.target.closest(".edit-calendar-event");
   const deleteButton = event.target.closest(".delete-calendar-event");
 
@@ -1800,7 +1915,7 @@ $("calendar-events-table")?.addEventListener("click", async event => {
   }
 });
 
-$("calendar-events-table")?.addEventListener("change", async event => {
+$("calendar-events-table").addEventListener("change", async event => {
   const select = event.target.closest(".calendar-status-select");
   if (!select) return;
 
@@ -1809,24 +1924,36 @@ $("calendar-events-table")?.addEventListener("change", async event => {
 
   if (!EVENT_STATUSES.includes(status)) return;
 
-  const { error } = await db
-    .from("shop_calendar_events")
-    .update({
-      status,
-      updated_at: new Date().toISOString()
-    })
-    .eq("id", id);
+  const previousEvent = allEvents.find(
+    item => String(item.id) === String(id)
+  );
 
-  if (error) {
+  try {
+    const { error } = await db
+      .from("shop_calendar_events")
+      .update({
+        status,
+        updated_at: new Date().toISOString()
+      })
+      .eq("id", id);
+
+    if (error) throw error;
+
+    showCalendarMessage("Event status updated.", false);
+    await loadCalendarEvents();
+
+  } catch (error) {
+    console.error("Event status update error:", error);
+
     showCalendarMessage(
       "Could not update event status: " + error.message,
       true
     );
-    return;
-  }
 
-  showCalendarMessage("Event status updated.", false);
-  await loadCalendarEvents();
+    if (previousEvent) {
+      select.value = previousEvent.status;
+    }
+  }
 });
 
 // ==========================================
@@ -1869,7 +1996,7 @@ document.querySelectorAll(".admin-nav button").forEach(button => {
 });
 
 // ==========================================
-// START
+// START DASHBOARD
 // ==========================================
 
 checkExistingSession();
