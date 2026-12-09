@@ -51,7 +51,6 @@
     </div>
   </section>
 
-
   <!-- ADMIN DASHBOARD -->
   <section id="admin-dashboard" hidden>
     <div class="admin-layout">
@@ -89,7 +88,6 @@
         </button>
       </aside>
 
-
       <!-- MAIN CONTENT -->
       <main class="admin-main">
 
@@ -102,7 +100,6 @@
         </header>
 
         <p id="admin-message" class="admin-message"></p>
-
 
         <!-- OVERVIEW -->
         <section id="section-overview" class="admin-section">
@@ -137,7 +134,6 @@
             </div>
           </div>
         </section>
-
 
         <!-- ORDERS -->
         <section id="section-orders" class="admin-section" hidden>
@@ -182,7 +178,6 @@
           </div>
         </section>
 
-
         <!-- INVENTORY -->
         <section id="section-inventory" class="admin-section" hidden>
           <div class="admin-content-card">
@@ -210,25 +205,129 @@
           </div>
         </section>
 
-
         <!-- PRODUCTS -->
         <section id="section-products" class="admin-section" hidden>
+
           <div class="admin-content-card">
             <h2>Product Management</h2>
             <p>
-              This section will let you manage product names, prices,
-              descriptions, and photos.
+              Update your product photos, names, descriptions, prices,
+              and availability.
             </p>
+
+            <p id="products-message" class="admin-message"></p>
+
+            <!-- PRODUCT LIST -->
             <div id="products-management-content">
-              <p>
-                Your current product catalog is still managed by the shop
-                website. We'll connect this section to your database and
-                photo storage before enabling product edits.
-              </p>
+
+              <h3>Your Products</h3>
+
+              <div id="admin-products-list">
+                <p>Loading products...</p>
+              </div>
+
             </div>
           </div>
-        </section>
 
+          <!-- PRODUCT EDITOR -->
+          <div class="admin-content-card" id="product-editor-card">
+
+            <h2 id="product-editor-title">Edit Product</h2>
+
+            <form id="product-form">
+
+              <input
+                type="hidden"
+                id="product-id"
+                name="product_id"
+              >
+
+              <label for="product-name">Product Name</label>
+              <input
+                type="text"
+                id="product-name"
+                name="name"
+                placeholder="Enter product name"
+                maxlength="150"
+                required
+              >
+
+              <label for="product-description">Product Description</label>
+              <textarea
+                id="product-description"
+                name="description"
+                rows="4"
+                placeholder="Write a short product description..."
+              ></textarea>
+
+              <label for="product-price">Product Price (₱)</label>
+              <input
+                type="number"
+                id="product-price"
+                name="price"
+                min="0"
+                step="0.01"
+                placeholder="Enter price"
+                required
+              >
+
+              <div class="product-image-editor">
+                <label>Product Photo</label>
+
+                <div
+                  id="product-image-preview"
+                  class="product-image-preview"
+                >
+                  <span>No product photo selected</span>
+                </div>
+
+                <label for="product-image-file">
+                  Choose Photo from Your Device
+                </label>
+
+                <input
+                  type="file"
+                  id="product-image-file"
+                  accept="image/jpeg,image/png,image/webp"
+                >
+
+                <small>
+                  Accepted formats: JPG, PNG, or WEBP.
+                  Choose a clear product photo.
+                </small>
+              </div>
+
+              <label class="product-active-control">
+                <input
+                  type="checkbox"
+                  id="product-active"
+                  checked
+                >
+                Show this product in the customer shop
+              </label>
+
+              <div class="admin-form-actions">
+                <button
+                  type="submit"
+                  id="save-product-button"
+                  class="admin-primary-button"
+                >
+                  Save Product
+                </button>
+
+                <button
+                  type="button"
+                  id="cancel-product-edit"
+                  class="outline-button"
+                >
+                  Cancel
+                </button>
+              </div>
+
+            </form>
+          </div>
+
+        </section>
 
         <!-- REPORTS -->
         <section id="section-reports" class="admin-section" hidden>
@@ -263,7 +362,6 @@
             </div>
           </div>
         </section>
-
 
         <!-- SETTINGS -->
         <section id="section-settings" class="admin-section" hidden>
