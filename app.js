@@ -122,12 +122,54 @@
     return products.length > 0;
   }
 
+  // PRODUCT DISPLAY WITH COLOR AND STOCK DROPDOWNS
   function renderProducts() {
     if (!grid) return;
 
     if (!products.length) {
       grid.innerHTML = "<p>No products are currently available.</p>";
       return;
+    }
+
+    function colorDropdown(group, title) {
+      const colors = Object.entries(stock[group] || {});
+
+      if (!colors.length) {
+        return `
+          <details class="product-stock-dropdown">
+            <summary>Available ${escapeHtml(title)} Colors</summary>
+            <div class="product-stock-options">
+              <p class="small-note">Loading stock information...</p>
+            </div>
+          </details>
+        `;
+      }
+
+      return `
+        <details class="product-stock-dropdown">
+          <summary>Available ${escapeHtml(title)} Colors</summary>
+
+          <div class="product-stock-options">
+            ${colors.map(([color, count]) => `
+              <div class="product-stock-option">
+                <span>${escapeHtml(color)}</span>
+
+                <span class="${
+                  Number(count) > 0
+                    ? "stock-available"
+                    : "stock-sold-out"
+                }">
+                  ${
+                    Number(count) > 0
+                      ? `${escapeHtml(count)} left`
+                      : "Sold out"
+                  }
+                </span>
+              </div>
+            `).join("")}
+          </div>
+        </details>
+      `;
     }
 
     grid.innerHTML = products.map(p => `
@@ -156,18 +198,30 @@
 
           <div class="price">${money(p.price)}</div>
 
-          <div class="stock-list">
-            ${escapeHtml(
+          <div class="product-stock-dropdowns">
+            ${
               p.id.includes("wallet")
-                ? stockText("wallet")
+                ? colorDropdown("wallet", "Wallet")
                 : p.id.includes("keychain")
-                  ? stockText("keychain")
-                  : "Please contact us for availability."
-            )}
+                  ? colorDropdown("keychain", "Keychain")
+                  : ""
+            }
 
-            ${p.id.includes("spray")
-              ? "<br>Spray: " + escapeHtml(stockText("spray"))
-              : ""}
+            ${
+              p.id.includes("spray")
+                ? colorDropdown("spray", "Alcohol Spray")
+                : ""
+            }
+
+            ${
+              !p.id.includes("wallet") &&
+              !p.id.includes("keychain") &&
+              !p.id.includes("spray")
+                ? `<p class="small-note">
+                    Please contact us for product availability.
+                  </p>`
+                : ""
+            }
           </div>
         </div>
       </article>
