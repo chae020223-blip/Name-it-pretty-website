@@ -325,6 +325,50 @@
     });
   }
 
+  // Create one customization field per wallet.
+  // Supports Customized Wallet and Wallet + Alcohol Spray.
+  function renderWalletPersonalizationFields(div) {
+    const productId = div.querySelector(".product-select").value;
+    const qty = Number(div.querySelector(".qty").value || 0);
+    const host = div.querySelector(".wallet-personalization-fields");
+
+    if (!host) return;
+
+    if (!productId.includes("wallet") || qty < 1 || qty > 99) {
+      host.hidden = true;
+      host.innerHTML = "";
+      return;
+    }
+
+    const previousNames = [
+      ...host.querySelectorAll(".wallet-name")
+    ].map(input => input.value);
+
+    host.hidden = false;
+
+    host.innerHTML = `
+      <h4>Personalize each wallet</h4>
+
+      <p class="small-note">
+        Please enter the name you want customized on every wallet.
+      </p>
+
+      ${Array.from({ length: qty }, (_, index) => `
+        <label>
+          Wallet ${index + 1} name
+          <input
+            class="wallet-name"
+            type="text"
+            maxlength="40"
+            required
+            placeholder="Enter name for wallet ${index + 1}"
+            value="${escapeHtml(previousNames[index] || "")}"
+          >
+        </label>
+      `).join("")}
+    `;
+  }
+
   // Create one customization field per keychain.
   function renderPersonalizationFields(div) {
     const productId = div.querySelector(".product-select").value;
@@ -339,13 +383,15 @@
       return;
     }
 
-    const previousNames = [...host.querySelectorAll(".keychain-name")]
-      .map(input => input.value);
+    const previousNames = [
+      ...host.querySelectorAll(".keychain-name")
+    ].map(input => input.value);
 
     host.hidden = false;
 
     host.innerHTML = `
       <h4>Personalize each keychain</h4>
+
       <p class="small-note">
         Please enter the name for every keychain in this item.
       </p>
@@ -427,6 +473,8 @@
         </label>
       </div>
 
+      <div class="wallet-personalization-fields" hidden></div>
+
       <div class="personalization-fields" hidden></div>
 
       <p class="small-note item-subtotal">Subtotal: ₱0.00</p>
@@ -453,11 +501,13 @@
       div.querySelector(".spray-field").hidden =
         !value.includes("spray");
 
+      renderWalletPersonalizationFields(div);
       renderPersonalizationFields(div);
       calcTotal();
     };
 
     div.querySelector(".qty").addEventListener("input", () => {
+      renderWalletPersonalizationFields(div);
       renderPersonalizationFields(div);
       calcTotal();
     });
@@ -511,8 +561,11 @@
       `${item.keychain_color ? "; Keychain: " + item.keychain_color : ""}` +
       `${item.spray_color ? "; Spray: " + item.spray_color : ""}` +
       `${item.charms ? "; Charms: " + item.charms : ""}` +
+      `${item.wallet_personalization_names?.length
+        ? "; Wallet Names: " + item.wallet_personalization_names.join(", ")
+        : ""}` +
       `${item.personalization_names?.length
-        ? "; Names: " + item.personalization_names.join(", ")
+        ? "; Keychain Names: " + item.personalization_names.join(", ")
         : ""}`
     ).join("\n");
 
@@ -683,8 +736,29 @@
           return;
         }
 
+        let walletPersonalizationNames = null;
         let personalizationNames = null;
 
+        // Validate and collect one name for every wallet.
+        if (product.id.includes("wallet")) {
+          walletPersonalizationNames = [
+            ...div.querySelectorAll(".wallet-name")
+          ].map(input => input.value.trim());
+
+          if (walletPersonalizationNames.length !== qty) {
+            msg.textContent =
+              "Please provide a name for every wallet.";
+            return;
+          }
+
+          if (walletPersonalizationNames.some(name => !name)) {
+            msg.textContent =
+              "Please complete all wallet personalization names.";
+            return;
+          }
+        }
+
+        // Validate and collect one name for every keychain.
         if (product.id.includes("keychain")) {
           personalizationNames = [
             ...div.querySelectorAll(".keychain-name")
@@ -712,6 +786,7 @@
           keychain_color: keychainColor,
           spray_color: sprayColor,
           charms,
+          wallet_personalization_names: walletPersonalizationNames,
           personalization_names: personalizationNames
         });
       }
